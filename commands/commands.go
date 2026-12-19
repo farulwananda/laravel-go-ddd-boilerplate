@@ -1,7 +1,35 @@
+// Package commands lists every console command and the schedule.
 package commands
 
-import laravel "go.laravel.com"
+import (
+	"context"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/console"
+
+	authconsole "app/modules/auth/console"
+	"app/shared/activity"
+)
 
 var All = []laravel.Command{
-	&Inspire{},
+	&authconsole.SyncRoles{},
+	&authconsole.PruneTokens{},
+	&PruneActivity{},
+}
+
+// PruneActivity deletes activity log entries older than a year.
+type PruneActivity struct{}
+
+func (*PruneActivity) Name() string        { return "activity:prune" }
+func (*PruneActivity) Description() string { return "Delete activity log entries older than a year" }
+
+func (*PruneActivity) Run(ctx context.Context, c *console.Console) error {
+	deleted, err := activity.Prune(ctx, 365*24*time.Hour)
+	if err != nil {
+		return err
+	}
+	c.Infof("Deleted %d activity log entries.", deleted)
+
+	return nil
 }
