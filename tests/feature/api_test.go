@@ -1,8 +1,19 @@
 package feature_test
 
 import (
+	"fmt"
+	"regexp"
+	"strings"
 	"testing"
 
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+
+	"app/database/factories"
+	"app/modules/auth/domain"
+	catalog "app/modules/catalog/domain"
+	orderapp "app/modules/order/application"
 	"app/tests"
 )
 
@@ -63,5 +74,125 @@ func TestValidationMessagesAreIndonesian(t *testing.T) {
 		for _, english := range []string{"The ", " must ", " field", "is required", "invalid"} {
 			res.AssertDontSee(english)
 		}
+	}
+}
+
+func TestTheSameIdempotencyKeyPlacesAnOrderOnce(t *testing.T) {
+	client := tests.App(t)
+	customer := tests.SignIn(t, client, client.Create(factories.User)).WithHeader("Idempotency-Key", "order-key-1")
+	item := client.Create(factories.Product, func(p *catalog.Product) { p.Stock = 10 })
+	payload := map[string]any{"items": []map[string]any{{"product_id": item.PublicID, "quantity": 2}}}
+
+	first := customer.PostJSON("/api/v1/orders", payload).AssertCreated().AssertHeaderMissing("Idempotent-Replayed")
+	id := first.JSON[map[string]any]()["data"].(map[string]any)["id"]
+
+	customer.PostJSON("/api/v1/orders", payload).
+		AssertCreated().
+		AssertHeader("Idempotent-Replayed", "true").
+		AssertJSONPath("data.id", id)
+	client.AssertDatabaseCount("orders", 1)
+	client.AssertDatabaseHas("products", db.Values{"id": item.ID, "stock": 8})
+
+	customer.PostJSON("/api/v1/orders", map[string]any{"items": []map[string]any{{"product_id": item.PublicID, "quantity": 1}}}).
+		AssertUnprocessable().
+		AssertJSONPath("success", false)
+}
+
+func TestAMalformedIdempotencyKeyIsRefused(t *testing.T) {
+	client := tests.App(t)
+	customer := tests.SignIn(t, client, client.Create(factories.User))
+
+	customer.WithHeader("Idempotency-Key", "bad key!").PostJSON("/api/v1/orders", map[string]any{}).
+		AssertUnprocessable().
+		AssertJSONPath("message", "Kode pengaman permintaan tidak valid. Muat ulang halaman lalu coba lagi.")
+}
+
+func TestTextBooleansAreReadAsBooleans(t *testing.T) {
+	client := tests.App(t)
+	admin := tests.SignIn(t, client, client.Create(factories.WithRole(domain.Admin)))
+	client.Create(factories.Product)
+	client.Create(factories.Product.State(factories.Inactive))
+	category := client.Create(factories.Category)
+
+	admin.GetJSON("/api/backoffice/v1/products?is_active=false").
+		AssertJSONCount("data", 1).
+		AssertJSONPath("data.0.is_active", false)
+	admin.GetJSON("/api/backoffice/v1/products?is_active=1").AssertJSONPath("data.0.is_active", true)
+	admin.PostJSON("/api/backoffice/v1/products", map[string]any{
+		"category_id": strings.ToUpper(category.PublicID), "name": "Teh Melati", "price": 25000, "stock": 3, "is_active": "false",
+	}).
+		AssertCreated().
+		AssertJSONPath("data.is_active", false)
+}
+
+func TestUntrustedHostsAndOriginsAreRefused(t *testing.T) {
+	client := tests.App(t, laraveltest.Env(map[string]string{
+		"APP_TRUSTED_HOSTS":    "api.example.com",
+		"CORS_ALLOWED_ORIGINS": "https://app.example.com",
+	})).WithIP("10.0.0.5")
+
+	client.GetJSON("http://evil.example.net/api/v1/categories").AssertBadRequest().AssertJSONPath("code", 400)
+	client.WithHeader("Origin", "https://evil.example.net").GetJSON("http://api.example.com/api/v1/categories").
+		AssertForbidden()
+	client.WithHeader("Origin", "https://app.example.com").GetJSON("http://api.example.com/api/v1/categories").
+		AssertOK().
+		AssertHeader("Access-Control-Allow-Origin", "https://app.example.com")
+}
+
+// The container healthcheck calls 127.0.0.1 from inside the container; /up itself skips the middleware anyway.
+func TestLoopbackCallsSkipTheTrustedHostCheck(t *testing.T) {
+	client := tests.App(t, laraveltest.Env(map[string]string{"APP_TRUSTED_HOSTS": "api.example.com"}))
+
+	client.WithIP("10.0.0.5").GetJSON("http://127.0.0.1/api/v1/categories").AssertBadRequest()
+	client.WithIP("127.0.0.1").GetJSON("http://127.0.0.1/api/v1/categories").AssertOK()
+	client.WithIP("10.0.0.5").Get("http://127.0.0.1/up").AssertOK()
+}
+
+func TestThrottledRequestsKeepTheRetryHeader(t *testing.T) {
+	client := tests.App(t)
+	for range 10 {
+		client.PostJSON("/api/v1/auth/login", map[string]any{})
+	}
+
+	client.PostJSON("/api/v1/auth/login", map[string]any{}).
+		AssertTooManyRequests().
+		AssertJSONPath("code", 429).
+		AssertHeaderPresent("Retry-After")
+}
+
+func TestPublicIDsAreLowercaseULIDsFoundInEitherCase(t *testing.T) {
+	client := tests.App(t)
+	item := client.Create(factories.Product)
+
+	if !regexp.MustCompile(`^[0-9a-z]{26}$`).MatchString(item.PublicID) {
+		t.Fatalf("public id %q is not a lowercase ULID", item.PublicID)
+	}
+	client.GetJSON("/api/v1/products/"+strings.ToUpper(item.PublicID)).AssertOK().AssertJSONPath("data.id", item.PublicID)
+	client.GetJSON(fmt.Sprintf("/api/v1/products/%d", item.ID)).AssertNotFound()
+}
+
+func TestOrderLinesOutliveTheirProduct(t *testing.T) {
+	client := tests.App(t)
+	customer := client.Create(factories.User)
+	item := client.Create(factories.Product)
+	placed, err := orderapp.PlaceOrder(client.Context(), customer.ID, []orderapp.Line{{ProductID: item.PublicID, Quantity: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := model.Delete(client.Context(), &item); err != nil {
+		t.Fatal(err)
+	}
+
+	client.AssertDatabaseHas("order_items", db.Values{"order_id": placed.ID, "product_id": nil, "product_name": item.Name})
+}
+
+func TestACustomerWithOrdersCannotBeDeleted(t *testing.T) {
+	client := tests.App(t)
+	customer := client.Create(factories.User)
+	client.Create(factories.OrderFor(customer))
+
+	if err := model.Delete(client.Context(), &customer); err == nil {
+		t.Fatal("deleting a customer with orders should fail")
 	}
 }

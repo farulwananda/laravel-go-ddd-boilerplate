@@ -63,6 +63,9 @@ func In[T rule.Scalar](values ...T) rule.Check {
 	return rule.In(values...).Message(":Attribute yang dipilih tidak tersedia.")
 }
 
+// PublicID accepts a public id (a ULID, in either case).
+var PublicID = rule.ULID.Message(":Attribute tidak valid.")
+
 // PasswordBytes keeps a password within what bcrypt can hash.
 var PasswordBytes = hash.Password.Message(":Attribute tidak boleh lebih dari :max byte.")
 

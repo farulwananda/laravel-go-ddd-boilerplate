@@ -11,12 +11,14 @@ import (
 	"go.laravel.com/config"
 
 	authapp "app/modules/auth/application"
+	orderapp "app/modules/order/application"
 	"app/shared/api"
 )
 
 type Services struct {
-	API  api.Settings
-	Auth authapp.Settings
+	API   api.Settings
+	Auth  authapp.Settings
+	Order orderapp.Settings
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -36,6 +38,10 @@ func New(env *config.Env, app *laravel.App) Services {
 			FrontendURL:       strings.TrimRight(env.String("FRONTEND_URL", "http://localhost:3000"), "/"),
 			GoogleUserInfoURL: "https://www.googleapis.com/oauth2/v3/userinfo",
 		},
+		Order: orderapp.Settings{
+			PaymentWindow: time.Duration(max(5, env.Int("ORDER_PAYMENT_WINDOW_MINUTES", 60))) * time.Minute,
+			ExpiryGrace:   time.Duration(max(0, env.Int("ORDER_EXPIRY_GRACE_MINUTES", 5))) * time.Minute,
+		},
 	}
 }
 
@@ -43,8 +49,9 @@ func From(ctx context.Context) *Services {
 	return laravel.ServicesOf[*Services](ctx)
 }
 
-func (s *Services) APISettings() api.Settings      { return s.API }
-func (s *Services) AuthSettings() authapp.Settings { return s.Auth }
+func (s *Services) APISettings() api.Settings        { return s.API }
+func (s *Services) AuthSettings() authapp.Settings   { return s.Auth }
+func (s *Services) OrderSettings() orderapp.Settings { return s.Order }
 
 func lower(values []string) []string {
 	for i, value := range values {

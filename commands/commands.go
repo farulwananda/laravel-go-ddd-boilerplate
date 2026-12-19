@@ -9,12 +9,14 @@ import (
 	"go.laravel.com/console"
 
 	authconsole "app/modules/auth/console"
+	orderconsole "app/modules/order/console"
 	"app/shared/activity"
 )
 
 var All = []laravel.Command{
 	&authconsole.SyncRoles{},
 	&authconsole.PruneTokens{},
+	&orderconsole.ExpireOrders{},
 	&PruneActivity{},
 }
 
