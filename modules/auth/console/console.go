@@ -5,10 +5,18 @@ import (
 	"context"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/console"
+	"go.laravel.com/schedule"
 
 	"app/modules/auth/domain"
 )
+
+var Commands = []laravel.Command{&SyncRoles{}, &PruneTokens{}}
+
+func Schedule(s *schedule.Schedule) {
+	s.Command("auth:prune-tokens").Daily()
+}
 
 // SyncRoles makes the roles and permissions tables match the Role type. Run it on every deploy.
 type SyncRoles struct{}

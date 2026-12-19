@@ -4,10 +4,18 @@ package console
 import (
 	"context"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/console"
+	"go.laravel.com/schedule"
 
 	"app/modules/order/application"
 )
+
+var Commands = []laravel.Command{&ExpireOrders{}}
+
+func Schedule(s *schedule.Schedule) {
+	s.Command("orders:expire").EveryMinute().WithoutOverlapping()
+}
 
 // ExpireOrders expires unpaid orders whose payment time has passed and puts their stock back.
 type ExpireOrders struct{}

@@ -3,10 +3,12 @@ package commands
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
+	"go.laravel.com/schedule"
 
 	authconsole "app/modules/auth/console"
 	orderconsole "app/modules/order/console"
@@ -14,12 +16,18 @@ import (
 	"app/shared/activity"
 )
 
-var All = []laravel.Command{
-	&authconsole.SyncRoles{},
-	&authconsole.PruneTokens{},
-	&orderconsole.ExpireOrders{},
-	&paymentconsole.CheckPending{},
-	&PruneActivity{},
+var All = slices.Concat(
+	authconsole.Commands,
+	orderconsole.Commands,
+	paymentconsole.Commands,
+	[]laravel.Command{&PruneActivity{}},
+)
+
+func Schedule(ctx context.Context, s *schedule.Schedule) {
+	authconsole.Schedule(s)
+	orderconsole.Schedule(s)
+	paymentconsole.Schedule(s)
+	s.Command("activity:prune").Daily()
 }
 
 // PruneActivity deletes activity log entries older than a year.
