@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -52,21 +51,29 @@ func listRoles(r *web.Request) *web.Response {
 	return api.OK(r, data)
 }
 
-// listUsers filters by `search` (name or email) and `role` (a role name; an unknown one is ignored).
+type userFilters struct {
+	// Search matches the name or email.
+	Search string `json:"search"`
+	// Role is a role name; an unknown one is ignored.
+	Role domain.Role `json:"role"`
+}
+
 func listUsers(r *web.Request) *web.Response {
-	search := strings.TrimSpace(r.URL.Query().Get("search"))
-	role := domain.Role(r.URL.Query().Get("role"))
+	filters, err := r.Query[userFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	users := model.Query[domain.User]().
-		When(search != "", func(q *model.Builder[domain.User]) *model.Builder[domain.User] {
+		When(filters.Search != "", func(q *model.Builder[domain.User]) *model.Builder[domain.User] {
 			return q.WhereGroup(func(q *model.Builder[domain.User]) *model.Builder[domain.User] {
-				return q.WhereContains("name", search).OrWhereGroup(func(q *model.Builder[domain.User]) *model.Builder[domain.User] {
-					return q.WhereContains("email", search)
+				return q.WhereContains("name", filters.Search).OrWhereGroup(func(q *model.Builder[domain.User]) *model.Builder[domain.User] {
+					return q.WhereContains("email", filters.Search)
 				})
 			})
 		}).
-		When(role.IsValid(), func(q *model.Builder[domain.User]) *model.Builder[domain.User] {
-			return q.WhereIn("id", domain.UsersWithRole(role))
+		When(filters.Role.IsValid(), func(q *model.Builder[domain.User]) *model.Builder[domain.User] {
+			return q.WhereIn("id", domain.UsersWithRole(filters.Role))
 		}).
 		OrderByDesc("id")
 

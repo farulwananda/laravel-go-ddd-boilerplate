@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,7 +15,6 @@ import (
 	"app/database/factories"
 	"app/modules/auth/domain"
 	catalog "app/modules/catalog/domain"
-	orderapp "app/modules/order/application"
 	"app/tests"
 )
 
@@ -39,6 +39,7 @@ func TestUnknownRoutesAnswerInIndonesian(t *testing.T) {
 		AssertNotFound().
 		AssertJSONPath("success", false).
 		AssertJSONPath("code", 404).
+		AssertJSONPath("message", "Data tidak ditemukan.").
 		AssertJSONPathWhere("server_time", func(v string) bool { return len(v) == len("2006-01-02 15:04:05") })
 }
 
@@ -136,6 +137,7 @@ func TestTextBooleansAreReadAsBooleans(t *testing.T) {
 		AssertJSONCount("data", 1).
 		AssertJSONPath("data.0.is_active", false)
 	admin.GetJSON("/api/backoffice/v1/products?is_active=1").AssertJSONPath("data.0.is_active", true)
+	admin.GetJSON("/api/backoffice/v1/products").AssertJSONCount("data", 2)
 	admin.PostJSON("/api/backoffice/v1/products", map[string]any{
 		"category_id": strings.ToUpper(category.PublicID), "name": "Teh Melati", "price": 25000, "stock": 3, "is_active": "false",
 	}).
@@ -189,20 +191,38 @@ func TestPublicIDsAreLowercaseULIDsFoundInEitherCase(t *testing.T) {
 	client.GetJSON(fmt.Sprintf("/api/v1/products/%d", item.ID)).AssertNotFound()
 }
 
+func TestListFiltersAreNormalizedLikeOtherInput(t *testing.T) {
+	client := tests.App(t)
+	item := client.Create(factories.Product)
+	client.Create(factories.Product)
+
+	client.GetJSON("/api/v1/products?category_id="+strings.ToUpper(item.Category.PublicID)).
+		AssertJSONCount("data", 1).
+		AssertJSONPath("data.0.id", item.PublicID)
+	client.GetJSON("/api/v1/products?search=%20"+url.QueryEscape(item.Name)+"%20").
+		AssertJSONCount("data", 1).
+		AssertJSONPath("data.0.id", item.PublicID)
+}
+
 func TestOrderLinesOutliveTheirProduct(t *testing.T) {
 	client := tests.App(t)
-	customer := client.Create(factories.User)
+	customer := tests.SignIn(t, client, client.Create(factories.User))
+	admin := tests.SignIn(t, client, client.Create(factories.WithRole(domain.Admin)))
 	item := client.Create(factories.Product)
-	placed, err := orderapp.PlaceOrder(client.Context(), customer.ID, []orderapp.Line{{ProductID: item.PublicID, Quantity: 1}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	placed := customer.PostJSON("/api/v1/orders", map[string]any{"items": []map[string]any{{"product_id": item.PublicID, "quantity": 1}}}).
+		AssertCreated().
+		JSON[struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}]()
 
-	if err := model.Delete(client.Context(), &item); err != nil {
-		t.Fatal(err)
-	}
+	admin.DeleteJSON("/api/backoffice/v1/products/" + item.PublicID).AssertOK()
 
-	client.AssertDatabaseHas("order_items", db.Values{"order_id": placed.ID, "product_id": nil, "product_name": item.Name})
+	customer.GetJSON("/api/v1/orders/"+placed.Data.ID).
+		AssertOK().
+		AssertJSONPath("data.items.0.product_name", item.Name).
+		AssertJSONPath("data.items.0.product_id", item.PublicID)
 }
 
 func TestACustomerWithOrdersCannotBeDeleted(t *testing.T) {

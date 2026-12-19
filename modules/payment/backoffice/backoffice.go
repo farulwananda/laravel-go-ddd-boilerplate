@@ -2,8 +2,6 @@
 package backoffice
 
 import (
-	"strings"
-
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -44,26 +42,32 @@ func newPaymentResource(p domain.Payment) paymentResource {
 	}
 }
 
-// listPayments filters by `status`, `method`, `order_id` and `search` (reference).
+type paymentFilters struct {
+	Status  domain.Status `json:"status"`
+	Method  domain.Method `json:"method"`
+	OrderID string        `json:"order_id"`
+	// Search matches the reference.
+	Search string `json:"search"`
+}
+
 func listPayments(r *web.Request) *web.Response {
-	query := r.URL.Query()
-	status := domain.Status(query.Get("status"))
-	method := domain.Method(query.Get("method"))
-	orderID := query.Get("order_id")
-	search := strings.TrimSpace(query.Get("search"))
+	filters, err := r.Query[paymentFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	payments := model.Query[domain.Payment]().
-		When(status.IsValid(), func(q *model.Builder[domain.Payment]) *model.Builder[domain.Payment] {
-			return q.WhereEq("status", status)
+		When(filters.Status.IsValid(), func(q *model.Builder[domain.Payment]) *model.Builder[domain.Payment] {
+			return q.WhereEq("status", filters.Status)
 		}).
-		When(method.IsValid(), func(q *model.Builder[domain.Payment]) *model.Builder[domain.Payment] {
-			return q.WhereEq("method", method)
+		When(filters.Method.IsValid(), func(q *model.Builder[domain.Payment]) *model.Builder[domain.Payment] {
+			return q.WhereEq("method", filters.Method)
 		}).
-		When(orderID != "", func(q *model.Builder[domain.Payment]) *model.Builder[domain.Payment] {
-			return q.WhereEq("order_public_id", orderID)
+		When(filters.OrderID != "", func(q *model.Builder[domain.Payment]) *model.Builder[domain.Payment] {
+			return q.WhereEq("order_public_id", filters.OrderID)
 		}).
-		When(search != "", func(q *model.Builder[domain.Payment]) *model.Builder[domain.Payment] {
-			return q.WhereContains("reference", search)
+		When(filters.Search != "", func(q *model.Builder[domain.Payment]) *model.Builder[domain.Payment] {
+			return q.WhereContains("reference", filters.Search)
 		}).
 		OrderByDesc("id")
 

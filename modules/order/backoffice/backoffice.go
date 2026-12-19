@@ -2,8 +2,6 @@
 package backoffice
 
 import (
-	"strings"
-
 	"go.laravel.com/date"
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
@@ -67,25 +65,32 @@ func newOrderResource(r *web.Request) func(domain.Order) orderResource {
 	}
 }
 
-// listOrders answers every customer's orders. Filters: `status` (as customers see it), `user_id`, `search` (order
-// number).
+type orderFilters struct {
+	// Status is the status as customers see it.
+	Status domain.Status `json:"status"`
+	UserID string        `json:"user_id"`
+	// Search matches the order number.
+	Search string `json:"search"`
+}
+
+// listOrders answers every customer's orders.
 func listOrders(r *web.Request) *web.Response {
-	query := r.URL.Query()
-	status := domain.Status(query.Get("status"))
-	userID := query.Get("user_id")
-	search := strings.TrimSpace(query.Get("search"))
+	filters, err := r.Query[orderFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
 	now := date.Now(r)
 
 	orders := model.Query[domain.Order]().
 		WithCount("items").
-		When(status.IsValid(), func(q *model.Builder[domain.Order]) *model.Builder[domain.Order] {
-			return domain.WhereCurrentStatus(q, status, now)
+		When(filters.Status.IsValid(), func(q *model.Builder[domain.Order]) *model.Builder[domain.Order] {
+			return domain.WhereCurrentStatus(q, filters.Status, now)
 		}).
-		When(userID != "", func(q *model.Builder[domain.Order]) *model.Builder[domain.Order] {
-			return q.WhereEq("user_public_id", userID)
+		When(filters.UserID != "", func(q *model.Builder[domain.Order]) *model.Builder[domain.Order] {
+			return q.WhereEq("user_public_id", filters.UserID)
 		}).
-		When(search != "", func(q *model.Builder[domain.Order]) *model.Builder[domain.Order] {
-			return q.WhereContains("number", search)
+		When(filters.Search != "", func(q *model.Builder[domain.Order]) *model.Builder[domain.Order] {
+			return q.WhereContains("number", filters.Search)
 		}).
 		OrderByDesc("id")
 

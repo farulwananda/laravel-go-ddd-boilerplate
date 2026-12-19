@@ -2,8 +2,6 @@
 package client
 
 import (
-	"strings"
-
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -75,18 +73,25 @@ func showCategory(r *web.Request) *web.Response {
 	return api.OK(r, newCategoryResource(category))
 }
 
-// listProducts answers active products, filterable by `category_id` and searchable by `search`.
+type productFilters struct {
+	CategoryID string `json:"category_id"`
+	Search     string `json:"search"`
+}
+
+// listProducts answers active products only.
 func listProducts(r *web.Request) *web.Response {
-	categoryID := r.URL.Query().Get("category_id")
-	search := strings.TrimSpace(r.URL.Query().Get("search"))
+	filters, err := r.Query[productFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	products := domain.Active(model.Query[domain.Product]()).
 		With("category").
-		When(categoryID != "", func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
-			return q.WhereRelationEq("category", "public_id", categoryID)
+		When(filters.CategoryID != "", func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
+			return q.WhereRelationEq("category", "public_id", filters.CategoryID)
 		}).
-		When(search != "", func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
-			return q.WhereContains("name", search)
+		When(filters.Search != "", func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
+			return q.WhereContains("name", filters.Search)
 		}).
 		OrderByDesc("id")
 

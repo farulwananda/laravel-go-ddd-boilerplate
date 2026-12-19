@@ -2,8 +2,6 @@ package backoffice
 
 import (
 	"net/http"
-	"strconv"
-	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -69,7 +67,6 @@ func updateCategory(r *web.Request) *web.Response {
 	return api.Respond(r, http.StatusOK, "Kategori berhasil diperbarui.", newCategoryResource(category))
 }
 
-// slugTaken refuses a name whose slug another category already has.
 func slugTaken(r *web.Request, name string, ignoreID int64) *web.Response {
 	taken, err := domain.SlugTaken(r, domain.SlugFor(name), ignoreID)
 	if err != nil {
@@ -103,34 +100,33 @@ func destroyCategory(r *web.Request) *web.Response {
 	return api.Message(r, "Kategori berhasil dihapus.")
 }
 
-// listProducts answers every product, inactive ones included. Filters: `category_id`, `is_active`, `search`.
+type productFilters struct {
+	CategoryID string `json:"category_id"`
+	IsActive   *bool  `json:"is_active"`
+	Search     string `json:"search"`
+}
+
+// listProducts answers every product, inactive ones included.
 func listProducts(r *web.Request) *web.Response {
-	query := r.URL.Query()
-	categoryID := query.Get("category_id")
-	search := strings.TrimSpace(query.Get("search"))
-	isActive, filterActive := parseBool(query.Get("is_active"))
+	filters, err := r.Query[productFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	products := model.Query[domain.Product]().
 		With("category").
-		When(categoryID != "", func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
-			return q.WhereRelationEq("category", "public_id", categoryID)
+		When(filters.CategoryID != "", func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
+			return q.WhereRelationEq("category", "public_id", filters.CategoryID)
 		}).
-		When(query.Has("is_active") && filterActive, func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
-			return q.WhereEq("is_active", isActive)
+		When(filters.IsActive != nil, func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
+			return q.WhereEq("is_active", *filters.IsActive)
 		}).
-		When(search != "", func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
-			return q.WhereContains("name", search)
+		When(filters.Search != "", func(q *model.Builder[domain.Product]) *model.Builder[domain.Product] {
+			return q.WhereContains("name", filters.Search)
 		}).
 		OrderByDesc("id")
 
 	return api.Paginated(r, products, api.Each(newProductResource))
-}
-
-// parseBool reads a query flag sent as true/false or 1/0.
-func parseBool(value string) (bool, bool) {
-	parsed, err := strconv.ParseBool(value)
-
-	return parsed, err == nil
 }
 
 func showProduct(r *web.Request) *web.Response {
@@ -158,7 +154,6 @@ func storeProduct(r *web.Request) *web.Response {
 
 	product := domain.Product{
 		CategoryID: categoryID, Name: form.Name, Description: form.Description, Price: form.Price, Stock: form.Stock,
-		// A new product is on sale unless created hidden.
 		IsActive: !form.IsActive.Present || form.IsActive.Value,
 	}
 	if err := model.Create(r, &product); err != nil {
@@ -211,7 +206,6 @@ func destroyProduct(r *web.Request) *web.Response {
 	return api.Message(r, "Produk berhasil dihapus.")
 }
 
-// categoryKey turns a validated category public id into its key.
 func categoryKey(r *web.Request, publicID string) (int64, error) {
 	category, err := model.Query[domain.Category]().WhereEq("public_id", publicID).First(r)
 
