@@ -1,6 +1,12 @@
 // Package listeners lists every event listener. Laravel calls only the listeners listed here.
 package listeners
 
-import laravel "go.laravel.com"
+import (
+	"slices"
 
-var All = []laravel.Listener{}
+	catalogapp "app/modules/catalog/application"
+)
+
+var All = slices.Concat(
+	catalogapp.Listeners,
+)

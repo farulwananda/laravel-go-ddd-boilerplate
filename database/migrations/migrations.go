@@ -9,4 +9,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000010_create_permission_tables", Run: createPermissionTables},
 	{Name: "0001_01_01_000020_create_access_tokens_table", Run: createAccessTokensTable},
 	{Name: "0001_01_01_000030_create_activity_log_table", Run: createActivityLogTable},
+	{Name: "0001_01_01_000100_create_catalog_tables", Run: createCatalogTables},
 }

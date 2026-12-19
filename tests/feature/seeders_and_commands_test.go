@@ -47,3 +47,13 @@ func TestSeedingCreatesTheStaffAccounts(t *testing.T) {
 	client.AssertDatabaseHas("users", db.Values{"email": "superadmin@example.com"})
 	client.AssertDatabaseHas("users", db.Values{"email": "support@example.com"})
 }
+
+func TestSeedingCreatesTheDemoCatalog(t *testing.T) {
+	client := tests.New(t)
+
+	client.Seed("catalog")
+
+	client.AssertDatabaseCount("categories", 3)
+	client.AssertDatabaseCount("products", 7)
+	client.AssertDatabaseHas("products", db.Values{"name": "Kopi Gayo 250g", "price": 85000})
+}

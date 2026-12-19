@@ -34,13 +34,18 @@ func Paginated[T any](r *web.Request, query *model.Builder[T], present func([]T)
 // Each presents every row with resource.
 func Each[T, R any](resource func(T) R) func([]T) (any, error) {
 	return func(rows []T) (any, error) {
-		data := make([]R, 0, len(rows))
-		for _, row := range rows {
-			data = append(data, resource(row))
-		}
-
-		return data, nil
+		return Map(rows, resource), nil
 	}
+}
+
+// Map turns each row into its resource; an empty list stays an empty JSON array, never null.
+func Map[T, R any](rows []T, resource func(T) R) []R {
+	data := make([]R, 0, len(rows))
+	for _, row := range rows {
+		data = append(data, resource(row))
+	}
+
+	return data
 }
 
 func pageSize(value string) int {
