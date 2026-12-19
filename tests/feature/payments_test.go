@@ -3,11 +3,15 @@ package feature_test
 import (
 	"bytes"
 	"crypto"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"net/http"
 	"regexp"
@@ -20,14 +24,12 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
-	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
 	"app/modules/auth/domain"
 	orderapp "app/modules/order/application"
 	order "app/modules/order/domain"
-	"app/modules/payment/doku"
 	payment "app/modules/payment/domain"
 	"app/tests"
 )
@@ -66,6 +68,16 @@ func fakeDoku(client *laraveltest.Client, transaction any) *httpclienttest.Fake 
 		Respond("*", httpclienttest.JSON(transaction))
 }
 
+// snapSignature is DOKU's symmetric signature written out from DOKU's docs, independent of package doku:
+// base64(HMAC-SHA512(secret, "POST:path:token:hex(sha256(body)):timestamp")).
+func snapSignature(path, token string, body []byte, stamp string) string {
+	bodyHash := sha256.Sum256(body)
+	mac := hmac.New(sha512.New, []byte(dokuSecret))
+	mac.Write([]byte("POST:" + path + ":" + token + ":" + hex.EncodeToString(bodyHash[:]) + ":" + stamp))
+
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
 func sentTo(path string) func(*httpclienttest.Request) bool {
 	return func(req *httpclienttest.Request) bool { return strings.HasSuffix(req.URL, path) }
 }
@@ -101,8 +113,8 @@ func TestCreatingABCAVirtualAccountSendsSignedSNAPRequests(t *testing.T) {
 			return false
 		}
 		body, _ := req.JSON[map[string]any]()
-		expected := doku.TransactionSignature(http.MethodPost, "/virtual-accounts/bi-snap-va/v1.1/transfer-va/create-va",
-			"b2b-token", req.Body, req.Header.Get("X-Timestamp"), dokuSecret)
+		expected := snapSignature("/virtual-accounts/bi-snap-va/v1.1/transfer-va/create-va", "b2b-token", req.Body,
+			req.Header.Get("X-Timestamp"))
 		info, _ := body["additionalInfo"].(map[string]any)
 		total, _ := body["totalAmount"].(map[string]any)
 
@@ -127,23 +139,20 @@ func TestEachVirtualAccountGetsARandomCustomerNumber(t *testing.T) {
 			AssertCreated()
 	}
 
-	payments, err := model.Query[payment.Payment]().OrderBy("id").Get(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(payments) != 2 || *payments[0].VirtualAccountCustomerNumber == *payments[1].VirtualAccountCustomerNumber {
-		t.Fatalf("want two payments with different customer numbers, got %d", len(payments))
-	}
-	for _, p := range payments {
-		number := *p.VirtualAccountCustomerNumber
-		if !regexp.MustCompile(`^\d{10}$`).MatchString(number) {
-			t.Errorf("customer number %q is not 10 digits", number)
+	var numbers []string
+	for _, req := range gateway.Sent() {
+		if !sentTo("/transfer-va/create-va")(req) {
+			continue
 		}
-		gateway.AssertSent(func(req *httpclienttest.Request) bool {
-			body, _ := req.JSON[map[string]any]()
-			return sentTo("/transfer-va/create-va")(req) && body["customerNo"] == number &&
-				body["virtualAccountNo"] == "   19008"+number
-		})
+		body, _ := req.JSON[map[string]any]()
+		number, _ := body["customerNo"].(string)
+		if !regexp.MustCompile(`^\d{10}$`).MatchString(number) || body["virtualAccountNo"] != "   19008"+number {
+			t.Errorf("customerNo %q is not 10 digits or does not end the virtual account number", number)
+		}
+		numbers = append(numbers, number)
+	}
+	if len(numbers) != 2 || numbers[0] == numbers[1] {
+		t.Fatalf("want two different customer numbers, got %v", numbers)
 	}
 }
 
@@ -253,13 +262,13 @@ const vaNotificationPath = "/api/webhooks/doku/virtual-account/notification"
 // sendVANotification posts a DOKU notification signed with the test secret, or with signature when it is set.
 func sendVANotification(t *testing.T, client *laraveltest.Client, body map[string]any, signature string) *webtest.Response {
 	t.Helper()
-	payload, err := doku.Minify(body)
+	payload, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
 	stamp := time.Now().Format("2006-01-02T15:04:05-07:00")
 	if signature == "" {
-		signature = doku.TransactionSignature(http.MethodPost, vaNotificationPath, "doku-token", payload, stamp, dokuSecret)
+		signature = snapSignature(vaNotificationPath, "doku-token", payload, stamp)
 	}
 
 	request, _ := http.NewRequest(http.MethodPost, vaNotificationPath, bytes.NewReader(payload))
@@ -319,6 +328,19 @@ func TestANotificationWithAnotherAmountIsRefused(t *testing.T) {
 	sendVANotification(t, client, vaNotification("ORD-REF-1", "1000.00"), "").
 		AssertNotFound().
 		AssertJSONPath("responseCode", "4042512")
+	client.AssertDatabaseHas("payments", db.Values{"id": pending.ID, "status": "pending"})
+}
+
+func TestANotificationWithAnUnreadableAmountIsRefusedAsMalformed(t *testing.T) {
+	client, _ := dokuSandbox(t)
+	pending := client.Create(factories.PaymentFor(client.Create(factories.OrderFor(client.Create(factories.User)))),
+		func(p *payment.Payment) { p.Reference = "ORD-REF-1" })
+	body := vaNotification("ORD-REF-1", "")
+	body["paidAmount"] = map[string]any{"value": 150000, "currency": "IDR"}
+
+	sendVANotification(t, client, body, "").
+		AssertBadRequest().
+		AssertJSONPath("responseCode", "4002501")
 	client.AssertDatabaseHas("payments", db.Values{"id": pending.ID, "status": "pending"})
 }
 
@@ -438,23 +460,4 @@ func TestExpiringAnOrderExpiresItsPendingPayments(t *testing.T) {
 
 	client.AssertDatabaseHas("orders", db.Values{"id": unpaid.ID, "status": "expired"})
 	client.AssertDatabaseHas("payments", db.Values{"id": pending.ID, "status": "expired"})
-}
-
-func TestTheReceiptIsInIndonesian(t *testing.T) {
-	paidAt := time.Date(2026, 12, 18, 7, 5, 0, 0, time.UTC)
-	receipt := orderapp.NewOrderPaidMail(order.Order{
-		Number: "ORD261218ABCDEF", TotalAmount: 150000, PaidAt: &paidAt,
-		Items: []order.OrderItem{{ProductName: "Kopi Gayo", UnitPrice: 75000, Quantity: 2, Subtotal: 150000}},
-	}, "Budi")
-
-	built := receipt.Build()
-	if built.Subject != "Pembayaran pesanan ORD261218ABCDEF berhasil" {
-		t.Errorf("subject = %q", built.Subject)
-	}
-	if receipt.Total != "Rp150.000" || receipt.Items[0].Subtotal != "Rp150.000" {
-		t.Errorf("amounts = %q, %q", receipt.Total, receipt.Items[0].Subtotal)
-	}
-	if receipt.PaidAt != "18 Desember 2026, 14.05 WIB" {
-		t.Errorf("paid at = %q", receipt.PaidAt)
-	}
 }

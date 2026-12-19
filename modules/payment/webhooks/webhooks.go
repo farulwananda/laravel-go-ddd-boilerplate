@@ -4,6 +4,7 @@ package webhooks
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -47,15 +48,15 @@ func dokuVirtualAccountNotification(r *web.Request) *web.Response {
 			WithStatus(http.StatusUnauthorized)
 	}
 
-	var notification vaNotification
-	_ = json.Unmarshal(body, &notification)
-	var paid struct {
-		Value string `json:"value"`
-	}
-	_ = json.Unmarshal(notification.PaidAmount, &paid)
-	value, _ := strconv.ParseFloat(paid.Value, 64)
+	notification, paidAmount, err := decodeVANotification(body)
+	if err != nil {
+		r.Report(fmt.Errorf("decoding a DOKU virtual account notification: %w", err))
 
-	_, found, err := application.Settle(r, notification.TrxID, int64(math.Round(value)))
+		return web.JSON(map[string]string{"responseCode": "4002501", "responseMessage": "Invalid Field Format"}).
+			WithStatus(http.StatusBadRequest)
+	}
+
+	_, found, err := application.Settle(r, notification.TrxID, paidAmount)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -76,4 +77,24 @@ func dokuVirtualAccountNotification(r *web.Request) *web.Response {
 			"paidAmount":         notification.PaidAmount,
 		},
 	})
+}
+
+// decodeVANotification reads a notification and its paid amount, which DOKU sends as text such as "150000.00".
+func decodeVANotification(body []byte) (vaNotification, int64, error) {
+	var notification vaNotification
+	if err := json.Unmarshal(body, &notification); err != nil {
+		return vaNotification{}, 0, err
+	}
+	var paid struct {
+		Value string `json:"value"`
+	}
+	if err := json.Unmarshal(notification.PaidAmount, &paid); err != nil {
+		return vaNotification{}, 0, fmt.Errorf("paidAmount: %w", err)
+	}
+	value, err := strconv.ParseFloat(paid.Value, 64)
+	if err != nil {
+		return vaNotification{}, 0, fmt.Errorf("paidAmount.value: %w", err)
+	}
+
+	return notification, int64(math.Round(value)), nil
 }

@@ -18,11 +18,11 @@ import (
 	"strings"
 )
 
-// AccessTokenSignature is the X-SIGNATURE of the B2B access token request: SHA256withRSA over
+// accessTokenSignature is the X-SIGNATURE of the B2B access token request: SHA256withRSA over
 // "clientId|timestamp", base64.
 //
 // See https://developers.doku.com/get-started-with-doku-api/signature-component/snap/asymmetric-signature
-func AccessTokenSignature(clientID, timestamp string, key *rsa.PrivateKey) (string, error) {
+func accessTokenSignature(clientID, timestamp string, key *rsa.PrivateKey) (string, error) {
 	digest := sha256.Sum256([]byte(clientID + "|" + timestamp))
 	signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
 	if err != nil {
@@ -32,11 +32,11 @@ func AccessTokenSignature(clientID, timestamp string, key *rsa.PrivateKey) (stri
 	return base64.StdEncoding.EncodeToString(signature), nil
 }
 
-// TransactionSignature is the X-SIGNATURE of transactions and notifications: HMAC-SHA512 with the client secret
+// transactionSignature is the X-SIGNATURE of transactions and notifications: HMAC-SHA512 with the client secret
 // over "METHOD:path:accessToken:lowercase(hex(sha256(minifiedBody))):timestamp", base64.
 //
 // See https://developers.doku.com/get-started-with-doku-api/signature-component/snap/symmetric-signature
-func TransactionSignature(method, path, accessToken string, minifiedBody []byte, timestamp, clientSecret string) string {
+func transactionSignature(method, path, accessToken string, minifiedBody []byte, timestamp, clientSecret string) string {
 	bodyHash := sha256.Sum256(minifiedBody)
 	stringToSign := strings.Join([]string{
 		strings.ToUpper(method), path, accessToken, strings.ToLower(hex.EncodeToString(bodyHash[:])), timestamp,
@@ -47,9 +47,9 @@ func TransactionSignature(method, path, accessToken string, minifiedBody []byte,
 	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// Minify encodes body the same way for sending and for signing: compact, with slashes and HTML characters as they
+// minify encodes body the same way for sending and for signing: compact, with slashes and HTML characters as they
 // are.
-func Minify(body any) ([]byte, error) {
+func minify(body any) ([]byte, error) {
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)

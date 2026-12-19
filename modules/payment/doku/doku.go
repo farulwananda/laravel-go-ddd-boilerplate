@@ -204,13 +204,13 @@ func (g *Gateway) ValidNotificationSignature(method, path string, header http.He
 	bodies := [][]byte{body}
 	var decoded any
 	if json.Unmarshal(body, &decoded) == nil {
-		if minified, err := Minify(decoded); err == nil {
+		if minified, err := minify(decoded); err == nil {
 			bodies = append(bodies, minified)
 		}
 	}
 
 	for _, candidate := range bodies {
-		expected := TransactionSignature(method, path, accessToken, candidate, stamp, g.config.ClientSecret)
+		expected := transactionSignature(method, path, accessToken, candidate, stamp, g.config.ClientSecret)
 		if hmac.Equal([]byte(expected), []byte(signature)) {
 			return true
 		}
@@ -219,7 +219,6 @@ func (g *Gateway) ValidNotificationSignature(method, path string, header http.He
 	return false
 }
 
-// transaction sends a signed SNAP transaction and returns DOKU's answer.
 func (g *Gateway) transaction(ctx context.Context, path string, body map[string]any) (map[string]any, error) {
 	accessToken, err := g.accessToken(ctx)
 	if err != nil {
@@ -227,7 +226,7 @@ func (g *Gateway) transaction(ctx context.Context, path string, body map[string]
 	}
 	now := date.Now(ctx)
 	stamp := timestamp(now)
-	payload, err := Minify(body)
+	payload, err := minify(body)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +234,7 @@ func (g *Gateway) transaction(ctx context.Context, path string, body map[string]
 	response, err := g.send(ctx, path, payload, map[string]string{
 		"Authorization": "Bearer " + accessToken,
 		"X-TIMESTAMP":   stamp,
-		"X-SIGNATURE":   TransactionSignature(http.MethodPost, path, accessToken, payload, stamp, g.config.ClientSecret),
+		"X-SIGNATURE":   transactionSignature(http.MethodPost, path, accessToken, payload, stamp, g.config.ClientSecret),
 		"X-PARTNER-ID":  g.config.ClientID,
 		"X-EXTERNAL-ID": now.In(wib).Format("20060102150405") + fmt.Sprintf("%06d", 100000+rand.IntN(900000)),
 		"CHANNEL-ID":    "H2H",
@@ -262,11 +261,11 @@ func (g *Gateway) accessToken(ctx context.Context) (string, error) {
 		return "", &domain.GatewayError{Message: err.Error(), Err: err}
 	}
 	stamp := timestamp(date.Now(ctx))
-	signature, err := AccessTokenSignature(g.config.ClientID, stamp, key)
+	signature, err := accessTokenSignature(g.config.ClientID, stamp, key)
 	if err != nil {
 		return "", &domain.GatewayError{Message: "Signing the DOKU access token request failed.", Err: err}
 	}
-	payload, _ := Minify(map[string]string{"grantType": "client_credentials"})
+	payload, _ := minify(map[string]string{"grantType": "client_credentials"})
 
 	response, err := g.send(ctx, tokenPath, payload, map[string]string{
 		"X-CLIENT-KEY": g.config.ClientID,
