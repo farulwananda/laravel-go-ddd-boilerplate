@@ -6,9 +6,11 @@ import (
 
 	catalogapp "app/modules/catalog/application"
 	orderapp "app/modules/order/application"
+	paymentapp "app/modules/payment/application"
 )
 
 var All = slices.Concat(
 	catalogapp.Listeners,
 	orderapp.Listeners,
+	paymentapp.Listeners,
 )

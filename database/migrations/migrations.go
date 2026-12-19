@@ -11,4 +11,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000030_create_activity_log_table", Run: createActivityLogTable},
 	{Name: "0001_01_01_000100_create_catalog_tables", Run: createCatalogTables},
 	{Name: "0001_01_01_000200_create_order_tables", Run: createOrderTables},
+	{Name: "0001_01_01_000300_create_payments_table", Run: createPaymentsTable},
 }

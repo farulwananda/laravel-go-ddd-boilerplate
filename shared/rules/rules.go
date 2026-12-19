@@ -16,6 +16,8 @@ var (
 	Email     = rule.Email.Message(":Attribute harus berupa alamat email yang valid.")
 	Confirmed = rule.Confirmed.Message("Konfirmasi :attribute tidak cocok.")
 	Distinct  = rule.Distinct.Message(":Attribute tidak boleh berisi data yang sama.")
+	// Prohibited refuses a field that must be left out.
+	Prohibited = rule.Prohibited.Message(":Attribute tidak boleh diisi.")
 )
 
 // Field names a form field in messages and answers a value of the wrong type in Indonesian.

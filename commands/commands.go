@@ -10,6 +10,7 @@ import (
 
 	authconsole "app/modules/auth/console"
 	orderconsole "app/modules/order/console"
+	paymentconsole "app/modules/payment/console"
 	"app/shared/activity"
 )
 
@@ -17,6 +18,7 @@ var All = []laravel.Command{
 	&authconsole.SyncRoles{},
 	&authconsole.PruneTokens{},
 	&orderconsole.ExpireOrders{},
+	&paymentconsole.CheckPending{},
 	&PruneActivity{},
 }
 

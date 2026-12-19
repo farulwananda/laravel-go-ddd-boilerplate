@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/webtest"
 
 	"app/database/factories"
 	"app/modules/auth/domain"
@@ -61,16 +62,33 @@ func TestValidationErrorsUseTheEnvelope(t *testing.T) {
 // Indonesian message shows up as Laravel's English default.
 func TestValidationMessagesAreIndonesian(t *testing.T) {
 	client := tests.App(t)
-	forms := map[string]map[string]any{
-		"/api/v1/auth/register":        {"email": "bukan-email", "password": "x", "name": 5},
-		"/api/v1/auth/login":           {"email": "bukan-email", "device_name": []string{"x"}},
-		"/api/v1/auth/google":          {},
-		"/api/v1/auth/forgot-password": {"email": "bukan-email"},
-		"/api/v1/auth/reset-password":  {"password": "x", "password_confirmation": "y"},
+	admin := tests.SignIn(t, client, client.Create(factories.WithRole(domain.SuperAdmin)))
+	target := client.Create(factories.User)
+	unpaid := client.Create(factories.OrderFor(target))
+	forms := []struct {
+		method, path string
+		body         map[string]any
+	}{
+		{"POST", "/api/v1/auth/register", map[string]any{"email": "bukan-email", "password": "x", "name": 5}},
+		{"POST", "/api/v1/auth/login", map[string]any{"email": "bukan-email", "device_name": []string{"x"}}},
+		{"POST", "/api/v1/auth/google", map[string]any{}},
+		{"POST", "/api/v1/auth/forgot-password", map[string]any{"email": "bukan-email"}},
+		{"POST", "/api/v1/auth/reset-password", map[string]any{"password": "x", "password_confirmation": "y"}},
+		{"POST", "/api/v1/orders", map[string]any{"items": []map[string]any{{"product_id": 1, "quantity": "x"}}}},
+		{"POST", "/api/v1/orders/" + unpaid.PublicID + "/payments", map[string]any{"method": 1, "bank": true}},
+		{"POST", "/api/backoffice/v1/categories", map[string]any{"name": []string{"x"}}},
+		{"POST", "/api/backoffice/v1/products", map[string]any{"category_id": 1, "price": "x", "stock": -1, "is_active": "x", "description": 5}},
+		{"PUT", "/api/backoffice/v1/users/" + target.PublicID + "/roles", map[string]any{"roles": []string{"raja", "raja"}}},
 	}
 
-	for path, body := range forms {
-		res := client.PostJSON(path, body).AssertUnprocessable()
+	for _, form := range forms {
+		var res *webtest.Response
+		if form.method == "PUT" {
+			res = admin.PutJSON(form.path, form.body)
+		} else {
+			res = admin.PostJSON(form.path, form.body)
+		}
+		res.AssertUnprocessable()
 		for _, english := range []string{"The ", " must ", " field", "is required", "invalid"} {
 			res.AssertDontSee(english)
 		}

@@ -12,13 +12,17 @@ import (
 
 	authapp "app/modules/auth/application"
 	orderapp "app/modules/order/application"
+	paymentapp "app/modules/payment/application"
+	"app/modules/payment/doku"
+	paymentdomain "app/modules/payment/domain"
 	"app/shared/api"
 )
 
 type Services struct {
-	API   api.Settings
-	Auth  authapp.Settings
-	Order orderapp.Settings
+	API     api.Settings
+	Auth    authapp.Settings
+	Order   orderapp.Settings
+	Payment paymentapp.Settings
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -42,6 +46,25 @@ func New(env *config.Env, app *laravel.App) Services {
 			PaymentWindow: time.Duration(max(5, env.Int("ORDER_PAYMENT_WINDOW_MINUTES", 60))) * time.Minute,
 			ExpiryGrace:   time.Duration(max(0, env.Int("ORDER_EXPIRY_GRACE_MINUTES", 5))) * time.Minute,
 		},
+		Payment: paymentapp.Settings{
+			Gateway: doku.New(doku.Config{
+				BaseURL:              env.String("DOKU_BASE_URL", "https://api-sandbox.doku.com"),
+				ClientID:             env.String("DOKU_CLIENT_ID"),
+				ClientSecret:         env.String("DOKU_CLIENT_SECRET"),
+				PrivateKey:           env.String("DOKU_PRIVATE_KEY_PATH"),
+				PrivateKeyPassphrase: env.String("DOKU_PRIVATE_KEY_PASSPHRASE"),
+				PartnerServiceIDs: map[paymentdomain.Bank]string{
+					paymentdomain.BCA:     env.String("DOKU_VA_BCA_PARTNER_SERVICE_ID"),
+					paymentdomain.BRI:     env.String("DOKU_VA_BRI_PARTNER_SERVICE_ID"),
+					paymentdomain.Mandiri: env.String("DOKU_VA_MANDIRI_PARTNER_SERVICE_ID"),
+					paymentdomain.BNI:     env.String("DOKU_VA_BNI_PARTNER_SERVICE_ID"),
+				},
+				QrisMerchantID: env.String("DOKU_QRIS_MERCHANT_ID"),
+				QrisTerminalID: env.String("DOKU_QRIS_TERMINAL_ID"),
+				QrisPostalCode: env.String("DOKU_QRIS_POSTAL_CODE"),
+			}),
+			Expiry: time.Duration(max(1, env.Int("DOKU_PAYMENT_EXPIRY_MINUTES", 60))) * time.Minute,
+		},
 	}
 }
 
@@ -49,9 +72,10 @@ func From(ctx context.Context) *Services {
 	return laravel.ServicesOf[*Services](ctx)
 }
 
-func (s *Services) APISettings() api.Settings        { return s.API }
-func (s *Services) AuthSettings() authapp.Settings   { return s.Auth }
-func (s *Services) OrderSettings() orderapp.Settings { return s.Order }
+func (s *Services) APISettings() api.Settings            { return s.API }
+func (s *Services) AuthSettings() authapp.Settings       { return s.Auth }
+func (s *Services) OrderSettings() orderapp.Settings     { return s.Order }
+func (s *Services) PaymentSettings() paymentapp.Settings { return s.Payment }
 
 func lower(values []string) []string {
 	for i, value := range values {

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	laravel "go.laravel.com"
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
@@ -16,12 +15,6 @@ import (
 	"app/modules/order"
 	"app/modules/order/domain"
 )
-
-// Listeners email the customer a receipt once an order is paid. The email is queued, so a slow mail server never
-// holds up the payment notification.
-var Listeners = []laravel.Listener{
-	laravel.ListenQueued(queueOrderPaidEmail),
-}
 
 func queueOrderPaidEmail(e order.OrderPaid) SendOrderPaidEmail {
 	return SendOrderPaidEmail{OrderID: e.OrderID}
