@@ -19,6 +19,7 @@ import (
 	"app/routes"
 	"app/services"
 	"app/shared/api"
+	"app/shared/smtp2go"
 )
 
 func Options() laravel.Options {
@@ -37,6 +38,11 @@ func Options() laravel.Options {
 			m.Global.Append(api.CORSOrigin{})
 
 			m.API.Prepend(api.NormalizeInput{})
+		},
+		Register: func(app *laravel.Registrar) error {
+			app.Mailer("smtp2go", smtp2go.Transport{APIKey: app.Env().String("SMTP2GO_API_KEY")})
+
+			return nil
 		},
 		Errors: web.Errors{Respond: api.RespondError},
 		Views:  resources.Views,
