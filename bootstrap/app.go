@@ -2,11 +2,11 @@ package bootstrap
 
 import (
 	laravel "go.laravel.com"
-	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/sqlite"
-	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -15,31 +15,33 @@ import (
 	"app/database/seeders"
 	"app/jobs"
 	"app/listeners"
-	"app/models"
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/shared/api"
 )
 
 func Options() laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
-			Web:      routes.Web,
-			API:      routes.API,
-			Channels: routes.Channels,
-			Health:   "/up",
+			API:       routes.API,
+			APIPrefix: "/api",
+			Health:    "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Web.Append(auth.Session[models.User]{})
+			m.Remove(middleware.SecurityHeaders{})
+			m.Remove(middleware.TrustHosts{})
+			m.Remove(middleware.HandleCORS{})
+			m.Global.Append(api.SecurityHeaders{})
+			m.Global.Append(api.TrustedHost{})
+			m.Global.Append(api.CORSOrigin{})
 
-			m.Web.Append(inertia.Middleware{
-				Share:     share,
-				ErrorPage: "Error",
-			})
+			m.API.Prepend(api.NormalizeInput{})
 		},
-		Views: resources.Views,
+		Errors: web.Errors{Respond: api.RespondError},
+		Views:  resources.Views,
 
-		Drivers:    []db.Driver{sqlite.Driver},
+		Drivers:    []db.Driver{mysql.Driver, sqlite.Driver},
 		Migrations: migrations.All,
 		Schema:     schema.Dumps,
 		Seeders:    seeders.All,
@@ -51,11 +53,4 @@ func Options() laravel.Options {
 
 		Services: laravel.BuildServices(services.New),
 	}
-}
-
-func share(r *web.Request) (inertia.Props, error) {
-	return inertia.Props{
-		"name":   config.From(r).App.Name,
-		"status": r.Session().Get("status"),
-	}, nil
 }
