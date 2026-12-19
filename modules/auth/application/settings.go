@@ -15,8 +15,6 @@ type Settings struct {
 	RefreshTokenTTL time.Duration
 	// FrontendURL is where password reset links point (FRONTEND_URL).
 	FrontendURL string
-	// GoogleUserInfoURL is Google's OpenID userinfo endpoint.
-	GoogleUserInfoURL string
 }
 
 // SettingsFrom returns the settings of the application ctx carries.

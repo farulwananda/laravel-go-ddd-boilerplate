@@ -16,7 +16,6 @@ import (
 	"app/modules/order/application"
 	"app/modules/order/domain"
 	"app/shared/api"
-	"app/shared/publicid"
 	"app/shared/rules"
 )
 
@@ -75,14 +74,13 @@ func listOrders(r *web.Request) *web.Response {
 	return api.Paginated(r, orders, api.Each(newOrderResource(r)))
 }
 
-// showOrder answers only the order's owner.
 func showOrder(r *web.Request) *web.Response {
 	found, err := model.Query[domain.Order]().With("items").WhereEq("public_id", r.PathValue("order")).First(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if found.UserID != auth.UserID(r) {
-		return web.Fail(&api.Error{Status: http.StatusForbidden, Message: api.GenericMessage(http.StatusForbidden)})
+		return web.Abort(http.StatusForbidden)
 	}
 
 	return api.OK(r, newOrderResource(r)(found))
@@ -116,7 +114,7 @@ func placeOrder(r *web.Request) *web.Response {
 
 	lines := make([]application.Line, 0, len(form.Items))
 	for _, item := range form.Items {
-		lines = append(lines, application.Line{ProductID: publicid.Normalize(item.ProductID), Quantity: item.Quantity})
+		lines = append(lines, application.Line{ProductID: item.ProductID, Quantity: item.Quantity})
 	}
 
 	placed, err := application.PlaceOrder(r, auth.UserID(r), lines)

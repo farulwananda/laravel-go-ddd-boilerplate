@@ -9,7 +9,6 @@ import (
 	"app/modules/catalog/domain"
 )
 
-// catalog seeds a small demo catalog.
 func catalog(ctx context.Context) error {
 	type item struct {
 		name  string

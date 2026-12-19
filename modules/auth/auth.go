@@ -12,7 +12,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/modules/auth/domain"
-	"app/shared/api"
 )
 
 // PermissionAccessBackoffice is required for every backoffice route.
@@ -35,7 +34,7 @@ func (m RequirePermission) Handle(r *web.Request, next web.Next) *web.Response {
 		return web.Fail(err)
 	}
 	if !allowed {
-		return web.Fail(&api.Error{Status: http.StatusForbidden, Message: api.GenericMessage(http.StatusForbidden)})
+		return web.Abort(http.StatusForbidden)
 	}
 
 	return next(r)

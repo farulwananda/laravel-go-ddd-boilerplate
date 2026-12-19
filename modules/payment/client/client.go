@@ -3,7 +3,6 @@ package client
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 
 	"go.laravel.com/model"
@@ -75,7 +74,7 @@ func createPayment(r *web.Request) *web.Response {
 		return web.Invalid("order", notPayable.Message)
 	}
 	if gatewayErr, ok := errors.AsType[*domain.GatewayError](err); ok {
-		slog.ErrorContext(r, "The payment gateway refused a payment.", "error", gatewayErr)
+		r.Report(gatewayErr)
 
 		return web.Fail(&api.Error{Status: http.StatusBadGateway, Message: "Layanan pembayaran sedang gangguan. Coba lagi beberapa saat lagi."})
 	}
@@ -86,14 +85,13 @@ func createPayment(r *web.Request) *web.Response {
 	return api.Created(r, "Pembayaran berhasil dibuat.", newPaymentResource(payment))
 }
 
-// showPayment answers only the payment's customer.
 func showPayment(r *web.Request) *web.Response {
 	payment, err := model.FromRoute[domain.Payment](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if payment.UserID != auth.UserID(r) {
-		return web.Fail(&api.Error{Status: http.StatusForbidden, Message: api.GenericMessage(http.StatusForbidden)})
+		return web.Abort(http.StatusForbidden)
 	}
 
 	return api.OK(r, newPaymentResource(payment))

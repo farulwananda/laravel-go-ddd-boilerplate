@@ -65,7 +65,6 @@ func me(r *web.Request) *web.Response {
 	return api.OK(r, newUserResource(*r.User[domain.User]()))
 }
 
-// refresh exchanges a refresh token (sent as the Bearer token) for a new token pair.
 func refresh(r *web.Request) *web.Response {
 	token, err := domain.FindToken(r, r.BearerToken(), domain.AbilityRefresh)
 	if err != nil {
@@ -81,7 +80,7 @@ func refresh(r *web.Request) *web.Response {
 }
 
 func logout(r *web.Request) *web.Response {
-	if err := application.Logout(r); err != nil {
+	if err := application.Logout(r, r.BearerToken()); err != nil {
 		return web.Fail(err)
 	}
 

@@ -8,6 +8,9 @@ import (
 	"go.laravel.com/httpclient"
 )
 
+// userInfoURL is Google's OpenID userinfo endpoint.
+const userInfoURL = "https://www.googleapis.com/oauth2/v3/userinfo"
+
 // ErrInvalidToken means Google refused the token: it is wrong or expired.
 var ErrInvalidToken = errors.New("google: the access token is invalid or expired")
 
@@ -23,7 +26,7 @@ type Profile struct {
 
 // ProfileFromAccessToken asks Google's userinfo endpoint who owns accessToken. Google answering 4xx means the
 // token is bad (ErrInvalidToken); a timeout or 5xx is an outage and returns as the client's error.
-func ProfileFromAccessToken(ctx context.Context, userInfoURL, accessToken string) (Profile, error) {
+func ProfileFromAccessToken(ctx context.Context, accessToken string) (Profile, error) {
 	res, err := httpclient.Token(accessToken).Get(ctx, userInfoURL)
 	if err != nil {
 		return Profile{}, err

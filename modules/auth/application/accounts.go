@@ -36,7 +36,7 @@ func Register(ctx context.Context, name, email, password, deviceName string) (To
 // password and cannot sign in this way.
 func Login(ctx context.Context, email, password, deviceName string) (TokenPair, error) {
 	user, err := model.Query[domain.User]().WhereEq("email", strings.ToLower(email)).First(ctx)
-	if isNotFound(err) {
+	if db.IsNotFound(err) {
 		return TokenPair{}, ErrInvalidCredentials
 	}
 	if err != nil {
@@ -51,17 +51,17 @@ func Login(ctx context.Context, email, password, deviceName string) (TokenPair, 
 
 // LoginWithGoogle signs in the owner of a Google access token, creating or linking the account by email.
 func LoginWithGoogle(ctx context.Context, googleAccessToken, deviceName string) (TokenPair, error) {
-	profile, err := google.ProfileFromAccessToken(ctx, SettingsFrom(ctx).GoogleUserInfoURL, googleAccessToken)
+	profile, err := google.ProfileFromAccessToken(ctx, googleAccessToken)
 	if err != nil {
 		return TokenPair{}, err
 	}
 	email := strings.ToLower(profile.Email)
 
 	user, err := model.Query[domain.User]().WhereEq("google_id", profile.ID).First(ctx)
-	if isNotFound(err) {
+	if db.IsNotFound(err) {
 		user, err = model.Query[domain.User]().WhereEq("email", email).First(ctx)
 	}
-	if isNotFound(err) {
+	if db.IsNotFound(err) {
 		user, err = domain.User{Name: profile.Name, Email: email}, nil
 	}
 	if err != nil {
@@ -82,10 +82,4 @@ func LoginWithGoogle(ctx context.Context, googleAccessToken, deviceName string) 
 	}
 
 	return IssueTokenPair(ctx, user, deviceName, "")
-}
-
-func isNotFound(err error) bool {
-	_, ok := errors.AsType[*db.NotFoundError](err)
-
-	return ok
 }

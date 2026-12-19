@@ -3,7 +3,6 @@
 package services
 
 import (
-	"context"
 	"strings"
 	"time"
 
@@ -37,10 +36,9 @@ func New(env *config.Env, app *laravel.App) Services {
 			IdempotencyLock:     time.Duration(max(1, env.Int("IDEMPOTENCY_LOCK_SECONDS", 30))) * time.Second,
 		},
 		Auth: authapp.Settings{
-			AccessTokenTTL:    time.Duration(env.Int("AUTH_ACCESS_TOKEN_MINUTES", 15)) * time.Minute,
-			RefreshTokenTTL:   time.Duration(env.Int("AUTH_REFRESH_TOKEN_MINUTES", 43200)) * time.Minute,
-			FrontendURL:       strings.TrimRight(env.String("FRONTEND_URL", "http://localhost:3000"), "/"),
-			GoogleUserInfoURL: "https://www.googleapis.com/oauth2/v3/userinfo",
+			AccessTokenTTL:  time.Duration(env.Int("AUTH_ACCESS_TOKEN_MINUTES", 15)) * time.Minute,
+			RefreshTokenTTL: time.Duration(env.Int("AUTH_REFRESH_TOKEN_MINUTES", 43200)) * time.Minute,
+			FrontendURL:     strings.TrimRight(env.String("FRONTEND_URL", "http://localhost:3000"), "/"),
 		},
 		Order: orderapp.Settings{
 			PaymentWindow: time.Duration(max(5, env.Int("ORDER_PAYMENT_WINDOW_MINUTES", 60))) * time.Minute,
@@ -66,10 +64,6 @@ func New(env *config.Env, app *laravel.App) Services {
 			Expiry: time.Duration(max(1, env.Int("DOKU_PAYMENT_EXPIRY_MINUTES", 60))) * time.Minute,
 		},
 	}
-}
-
-func From(ctx context.Context) *Services {
-	return laravel.ServicesOf[*Services](ctx)
 }
 
 func (s *Services) APISettings() api.Settings            { return s.API }

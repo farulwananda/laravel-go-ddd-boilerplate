@@ -22,7 +22,7 @@ var refreshToken = laravelauth.Via(func(r *web.Request) (*domain.User, error) {
 
 func Routes(route *routing.Router) {
 	// Laravel builds reset links from the route named exactly "password.reset", so it stays outside the "auth."
-	// name group. The email points at the frontend instead (see frontendResetURL)...
+	// name group. The email points at the frontend instead (see frontendResetURL).
 	route.Get("/auth/reset-password/{token}", resetLink).Name("password.reset")
 
 	route.Prefix("/auth").Name("auth.").Group(func(route *routing.Router) {

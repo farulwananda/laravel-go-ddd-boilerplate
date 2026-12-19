@@ -55,7 +55,7 @@ type CORSOrigin struct{}
 func (CORSOrigin) Handle(r *web.Request, next web.Next) *web.Response {
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	// No Origin header means a same-origin call, a server (such as a DOKU webhook) or a native app, none of
-	// which CORS protects against; the app key and bearer token guard those...
+	// which CORS protects against; the app key and bearer token guard those.
 	if origin == "" {
 		return next(r)
 	}

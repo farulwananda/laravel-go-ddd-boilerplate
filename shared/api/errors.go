@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	"go.laravel.com/web"
@@ -13,11 +12,6 @@ import (
 type Error struct {
 	Status  int
 	Message string
-}
-
-// Errorf returns an Error with a formatted message.
-func Errorf(status int, format string, args ...any) *Error {
-	return &Error{Status: status, Message: fmt.Sprintf(format, args...)}
 }
 
 func (e *Error) Error() string   { return e.Message }

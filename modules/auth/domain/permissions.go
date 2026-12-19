@@ -137,7 +137,6 @@ func SyncRolesAndPermissions(ctx context.Context) error {
 	})
 }
 
-// ensureNamed inserts the names table lacks and returns the id of every name.
 func ensureNamed(ctx context.Context, table string, names []string) (map[string]int64, error) {
 	now := date.Now(ctx).UTC()
 	rows := make([]db.Values, 0, len(names))

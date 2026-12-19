@@ -9,14 +9,14 @@ import (
 	"app/modules/auth/domain"
 )
 
-// Logout revokes the request's access token and the other token of its pair.
-func Logout(r *web.Request) error {
-	token, err := domain.FindToken(r, r.BearerToken(), domain.AbilityAccess)
+// Logout revokes the access token and the other token of its pair.
+func Logout(ctx context.Context, accessToken string) error {
+	token, err := domain.FindToken(ctx, accessToken, domain.AbilityAccess)
 	if err != nil {
 		return err
 	}
 
-	return domain.RevokeSession(r, token)
+	return domain.RevokeSession(ctx, token)
 }
 
 // ResetPassword sets a new password with a reset token from the email and revokes every API token of the user.

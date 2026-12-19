@@ -42,7 +42,7 @@ func CreatePayment(ctx context.Context, orderPublicID string, customerID int64, 
 	if err == nil && existing.AwaitingPayment(now) {
 		return existing, nil
 	}
-	if _, missing := errors.AsType[*db.NotFoundError](err); err != nil && !missing {
+	if err != nil && !db.IsNotFound(err) {
 		return domain.Payment{}, err
 	}
 

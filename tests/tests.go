@@ -8,6 +8,7 @@ import (
 	"app/bootstrap"
 	authapp "app/modules/auth/application"
 	"app/modules/auth/domain"
+	"app/shared/api"
 )
 
 // APIKey is the app key every test application accepts.
@@ -40,7 +41,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 
 // App is a client that sends the app key, as the frontend does.
 func App(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
-	return New(t, with...).WithHeader("X-Api-Key", APIKey)
+	return New(t, with...).WithHeader(api.HeaderAPIKey, APIKey)
 }
 
 // SignIn returns a copy of client that sends a real access token for user.

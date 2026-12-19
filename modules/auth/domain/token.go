@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"time"
 
 	"go.laravel.com/date"
@@ -89,7 +88,7 @@ func UserFromToken(ctx context.Context, plain string, ability Ability) (*User, e
 	}
 
 	token, err := FindToken(ctx, plain, ability)
-	if isNotFound(err) {
+	if db.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
@@ -97,7 +96,7 @@ func UserFromToken(ctx context.Context, plain string, ability Ability) (*User, e
 	}
 
 	user, err := model.Find[User](ctx, token.UserID)
-	if isNotFound(err) {
+	if db.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
@@ -111,10 +110,4 @@ func hashToken(plain string) string {
 	sum := sha256.Sum256([]byte(plain))
 
 	return hex.EncodeToString(sum[:])
-}
-
-func isNotFound(err error) bool {
-	_, ok := errors.AsType[*db.NotFoundError](err)
-
-	return ok
 }
