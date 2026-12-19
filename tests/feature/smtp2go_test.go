@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
 
-	"app/shared/smtp2go"
 	"app/tests"
 )
 
@@ -47,7 +46,7 @@ func TestSMTP2GOSendsWithTheAPIKey(t *testing.T) {
 		attachments, _ := body["attachments"].([]any)
 		first, _ := attachments[0].(map[string]any)
 
-		return req.URL == smtp2go.Endpoint &&
+		return req.URL == "https://api.smtp2go.com/v3/email/send" &&
 			req.HasHeader("X-Smtp2go-Api-Key", "api-test-key") &&
 			body["sender"] == `"Toko" <noreply@example.com>` &&
 			body["to"].([]any)[0] == `"Budi" <budi@example.com>` &&

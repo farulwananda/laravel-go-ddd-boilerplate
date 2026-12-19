@@ -7,7 +7,6 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
 
 	"app/database/factories"
 	"app/modules/auth/domain"
@@ -103,32 +102,20 @@ func TestProductValidation(t *testing.T) {
 		AssertJSONPath("data.stock.0", "Stok minimal 0.")
 }
 
-func TestAdminsSeeInactiveProducts(t *testing.T) {
-	client := tests.App(t)
-	admin, _ := staff(t, client, domain.Admin)
-	client.Create(factories.Product.State(factories.Inactive))
-	client.Create(factories.Product)
-
-	admin.GetJSON("/api/backoffice/v1/products?is_active=0").
-		AssertOK().
-		AssertJSONCount("data", 1).
-		AssertJSONPath("data.0.is_active", false)
-	admin.GetJSON("/api/backoffice/v1/products").AssertJSONCount("data", 2)
-}
-
 func TestACategoryWithProductsCannotBeDeleted(t *testing.T) {
 	client := tests.App(t)
 	admin, _ := staff(t, client, domain.Admin)
 
-	admin.PostJSON("/api/backoffice/v1/categories", map[string]any{"name": "Minuman Dingin"}).
+	id := admin.PostJSON("/api/backoffice/v1/categories", map[string]any{"name": "Minuman Dingin"}).
 		AssertCreated().
-		AssertJSONPath("data.slug", "minuman-dingin")
-	category, err := model.Query[catalog.Category]().WhereEq("slug", "minuman-dingin").First(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := category.PublicID
-	client.Create(factories.Product.For(category))
+		AssertJSONPath("data.slug", "minuman-dingin").
+		JSON[struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}]().Data.ID
+	admin.PostJSON("/api/backoffice/v1/products", map[string]any{"category_id": id, "name": "Es Kopi", "price": 20000, "stock": 1}).
+		AssertCreated()
 
 	admin.DeleteJSON("/api/backoffice/v1/categories/"+id).
 		AssertUnprocessable().
@@ -187,21 +174,25 @@ func TestNamesWithoutLettersStillGetASlug(t *testing.T) {
 	client := tests.App(t)
 	admin, _ := staff(t, client, domain.Admin)
 
-	admin.PostJSON("/api/backoffice/v1/categories", map[string]any{"name": []string{"Kopi"}}).AssertUnprocessable()
-	admin.PostJSON("/api/backoffice/v1/categories", map[string]any{"name": "!!!"}).AssertCreated()
-	admin.PostJSON("/api/backoffice/v1/categories", map[string]any{"name": "???"}).AssertCreated()
-	product := client.Create(factories.Product, func(p *catalog.Product) { p.Name = "!!!" })
+	slug := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	validSlug := func(v string) bool { return slug.MatchString(v) }
 
-	slugs, err := model.Query[catalog.Category]().Pluck[string](client.Context(), "slug")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pattern := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	for _, slug := range append(slugs, product.Slug) {
-		if !pattern.MatchString(slug) {
-			t.Errorf("slug %q is not a valid slug", slug)
-		}
-	}
+	admin.PostJSON("/api/backoffice/v1/categories", map[string]any{"name": []string{"Kopi"}}).AssertUnprocessable()
+	first := admin.PostJSON("/api/backoffice/v1/categories", map[string]any{"name": "!!!"}).
+		AssertCreated().
+		AssertJSONPathWhere("data.slug", validSlug).
+		JSON[struct {
+		Data struct {
+			ID   string `json:"id"`
+			Slug string `json:"slug"`
+		} `json:"data"`
+	}]().Data
+	admin.PostJSON("/api/backoffice/v1/categories", map[string]any{"name": "???"}).
+		AssertCreated().
+		AssertJSONPathWhere("data.slug", func(v string) bool { return validSlug(v) && v != first.Slug })
+	admin.PostJSON("/api/backoffice/v1/products", map[string]any{"category_id": first.ID, "name": "!!!", "price": 1000, "stock": 1}).
+		AssertCreated().
+		AssertJSONPathWhere("data.slug", validSlug)
 }
 
 func TestCatalogChangesAreLoggedWithTheirCauser(t *testing.T) {

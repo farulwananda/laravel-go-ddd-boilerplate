@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/db"
 
 	"app/database/factories"
-	"app/modules/auth/domain"
+	authapp "app/modules/auth/application"
 	"app/tests"
 )
 
@@ -17,26 +17,28 @@ func TestSyncingRolesIsIdempotent(t *testing.T) {
 	client.Command("auth:sync-roles").AssertSuccessful()
 	client.Command("auth:sync-roles").AssertSuccessful()
 
-	client.AssertDatabaseCount("roles", len(domain.Roles))
-	client.AssertDatabaseCount("permissions", len(domain.AllPermissions))
+	client.AssertDatabaseCount("roles", 4)
+	client.AssertDatabaseCount("permissions", 7)
+	client.AssertDatabaseHas("roles", db.Values{"name": "catalog-manager"})
 	client.AssertDatabaseHas("permissions", db.Values{"name": "orders.view"})
 }
 
 func TestPruningTokensKeepsLiveOnes(t *testing.T) {
-	client := tests.New(t)
+	client := tests.App(t)
 	user := client.Create(factories.User)
-	ctx := client.Context()
-
-	if _, _, err := domain.IssueToken(ctx, user.ID, "web", domain.AbilityAccess, "f1", time.Now().Add(-48*time.Hour)); err != nil {
+	if _, err := authapp.IssueTokenPair(client.Context(), user, "old", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := domain.IssueToken(ctx, user.ID, "web", domain.AbilityRefresh, "f1", time.Now().Add(time.Hour)); err != nil {
+	client.Travel(32 * 24 * time.Hour)
+	live, err := authapp.IssueTokenPair(client.Context(), user, "web", "")
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	client.Command("auth:prune-tokens").AssertSuccessful()
 
-	client.AssertDatabaseCount("access_tokens", 1)
+	client.AssertDatabaseCount("access_tokens", 2)
+	client.WithToken(live.RefreshToken).PostJSON("/api/v1/auth/refresh", nil).AssertOK()
 }
 
 func TestSeedingCreatesTheStaffAccounts(t *testing.T) {

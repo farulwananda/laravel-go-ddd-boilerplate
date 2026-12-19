@@ -19,7 +19,7 @@ import (
 func TestRegisteringReturnsATokenPair(t *testing.T) {
 	client := tests.App(t)
 
-	client.PostJSON("/api/v1/auth/register", map[string]any{
+	pair := client.PostJSON("/api/v1/auth/register", map[string]any{
 		"name":                  "Budi",
 		"email":                 "Budi@Example.com",
 		"password":              "rahasia123",
@@ -30,10 +30,16 @@ func TestRegisteringReturnsATokenPair(t *testing.T) {
 		AssertJSONPath("message", "Pendaftaran berhasil.").
 		AssertJSONPath("data.token_type", "Bearer").
 		AssertJSONPath("data.user.email", "budi@example.com").
-		AssertJSONPath("data.user.has_password", true)
+		AssertJSONPath("data.user.has_password", true).
+		JSON[struct {
+		Data struct {
+			AccessToken  string `json:"access_token"`
+			RefreshToken string `json:"refresh_token"`
+		} `json:"data"`
+	}]().Data
 
-	client.AssertDatabaseHas("users", db.Values{"email": "budi@example.com"})
-	client.AssertDatabaseCount("access_tokens", 2)
+	client.WithToken(pair.AccessToken).GetJSON("/api/v1/auth/me").AssertOK().AssertJSONPath("data.email", "budi@example.com")
+	client.WithToken(pair.RefreshToken).PostJSON("/api/v1/auth/refresh", nil).AssertOK()
 }
 
 func TestRegisteringRejectsATakenEmailAndAWrongConfirmation(t *testing.T) {

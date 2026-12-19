@@ -13,8 +13,8 @@ import (
 	"go.laravel.com/mail"
 )
 
-// Endpoint is SMTP2GO's send API.
-const Endpoint = "https://api.smtp2go.com/v3/email/send"
+// endpoint is SMTP2GO's send API.
+const endpoint = "https://api.smtp2go.com/v3/email/send"
 
 // Transport sends email with an API key from the SMTP2GO dashboard (Sending > API Keys) that has the "Emails"
 // permission.
@@ -81,7 +81,7 @@ func (t Transport) Send(ctx context.Context, email *mail.Email) error {
 		AcceptJSON().
 		Timeout(30*time.Second).
 		JSON(body).
-		Post(ctx, Endpoint)
+		Post(ctx, endpoint)
 	if err != nil {
 		return fmt.Errorf("SMTP2GO could not be reached: %w", err)
 	}
