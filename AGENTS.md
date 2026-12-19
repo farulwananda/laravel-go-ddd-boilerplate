@@ -1,4 +1,4 @@
-# AGENTS.md — laravelgo-ddd-boilerplate
+# AGENTS.md — laravel-go-ddd-boilerplate
 
 Backend-only API boilerplate on Laravel for Go in a modular DDD structure: auth (register, login, Google login, password reset, refresh tokens), roles and permissions, catalog, orders, and DOKU payments (Virtual Account and QRIS). Port of `laravel-ddd-boilerplate` (PHP).
 
