@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"slices"
@@ -45,7 +46,7 @@ func (Idempotency) Handle(r *web.Request, next web.Next) *web.Response {
 	settings := SettingsFrom(r)
 	store := cache.Use(settings.IdempotencyStore)
 	cacheKey := "idempotency:" + scope(r) + ":" + hash(key)
-	signature := hash(r.Method + " " + r.URL.Path + " " + string(body))
+	signature := hash(r.Method + " " + r.URL.Path + " " + canonical(body))
 
 	if replay := stored(r, store, cacheKey, signature); replay != nil {
 		return replay
@@ -101,6 +102,21 @@ func stored(r *web.Request, store *cache.Cache, cacheKey, signature string) *web
 	res.Header.Set(HeaderIdempotentReplayed, "true")
 
 	return res
+}
+
+// canonical is body with JSON object keys sorted, so the same input matches however its keys are ordered (input
+// normalization re-encodes the body, and clients may reorder keys). A body that is not JSON is used as it is.
+func canonical(body []byte) string {
+	var decoded any
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return string(body)
+	}
+	sorted, err := json.Marshal(decoded)
+	if err != nil {
+		return string(body)
+	}
+
+	return string(sorted)
 }
 
 func scope(r *web.Request) string {
