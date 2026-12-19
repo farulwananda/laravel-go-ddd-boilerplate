@@ -8,17 +8,15 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/event"
 	"go.laravel.com/model"
 
 	"app/modules/order"
-	"app/modules/payment"
 	"app/modules/payment/domain"
 )
 
 // Settle marks the payment with reference paid when the paid amount matches, from a gateway notification or a
-// status check, and dispatches PaymentSucceeded. It is idempotent: a paid payment is returned as it is and no event
-// is sent again. A payment marked expired is still settled, since the gateway took the money. It returns false when
+// status check, and marks its order paid in the same transaction. It is idempotent: a paid payment is returned as it
+// is. A payment marked expired is still settled, since the gateway took the money. It returns false when
 // no payment has the reference or the amount does not match.
 func Settle(ctx context.Context, reference string, paidAmount int64) (domain.Payment, bool, error) {
 	type result struct {
@@ -28,7 +26,7 @@ func Settle(ctx context.Context, reference string, paidAmount int64) (domain.Pay
 
 	settled, err := db.TransactionValue(ctx, func(ctx context.Context) (result, error) {
 		found, err := model.Query[domain.Payment]().WhereEq("reference", reference).LockForUpdate().First(ctx)
-		if _, missing := errors.AsType[*db.NotFoundError](err); missing {
+		if db.IsNotFound(err) {
 			return result{}, nil
 		}
 		if err != nil {
@@ -46,7 +44,7 @@ func Settle(ctx context.Context, reference string, paidAmount int64) (domain.Pay
 			return result{}, err
 		}
 
-		return result{found, true}, event.Dispatch(ctx, payment.PaymentSucceeded{OrderID: found.OrderID})
+		return result{found, true}, order.MarkPaid(ctx, found.OrderID)
 	})
 
 	return settled.payment, settled.found, err

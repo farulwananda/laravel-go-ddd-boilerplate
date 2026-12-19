@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"log/slog"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -13,31 +12,6 @@ import (
 	"app/modules/order"
 	"app/modules/order/domain"
 )
-
-// MarkPaid marks the order paid and dispatches OrderPaid. It is idempotent: a paid order is left as it is. An
-// expired order is still marked paid, since the customer has paid, but its stock was already released, so it is
-// logged for staff to check.
-func MarkPaid(ctx context.Context, orderID int64) error {
-	return db.Transaction(ctx, func(ctx context.Context) error {
-		found, err := model.Query[domain.Order]().LockForUpdate().Find(ctx, orderID)
-		if err != nil {
-			return err
-		}
-		if found.Status == domain.Paid {
-			return nil
-		}
-		if found.Status == domain.Expired {
-			slog.WarnContext(ctx, "Order paid after it expired; its stock was already released.", "order", found.Number)
-		}
-
-		now := date.Now(ctx)
-		if err := model.Update(ctx, &found, db.Values{"status": domain.Paid, "paid_at": now}); err != nil {
-			return err
-		}
-
-		return event.Dispatch(ctx, order.OrderPaid{OrderID: found.ID})
-	})
-}
 
 // ExpireOrders expires every pending order whose deadline (plus the grace period) has passed, puts its stock back,
 // and dispatches OrderExpired for each. It returns how many orders it expired.

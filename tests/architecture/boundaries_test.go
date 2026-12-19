@@ -67,9 +67,7 @@ func TestModulesTalkOnlyThroughEachOthersRootPackage(t *testing.T) {
 				t.Errorf("%s imports app/%s; modules may import only app/shared and app/modules", pkg, dep)
 			case parts[1] != module && len(parts) > 2:
 				t.Errorf("%s imports app/%s; use the %s module's root package instead", pkg, dep, parts[1])
-			case isRoot && parts[1] != module:
-				// A root may name another module's root, but not reach into its subpackages (checked above).
-			case isRoot && len(parts) > 2 && parts[2] != "domain":
+			case isRoot && (parts[1] != module || len(parts) != 3 || parts[2] != "domain"):
 				t.Errorf("%s imports app/%s; a module's root package may import only its own domain", pkg, dep)
 			}
 		}

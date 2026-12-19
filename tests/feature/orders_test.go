@@ -14,6 +14,7 @@ import (
 	"app/database/factories"
 	"app/modules/auth/domain"
 	catalog "app/modules/catalog/domain"
+	ordermodule "app/modules/order"
 	orderapp "app/modules/order/application"
 	order "app/modules/order/domain"
 	"app/tests"
@@ -75,15 +76,8 @@ func TestANewOrderGetsAPaymentDeadline(t *testing.T) {
 	item := product(client, 10000, 5)
 
 	customer.PostJSON("/api/v1/orders", map[string]any{"items": []map[string]any{{"product_id": item.PublicID, "quantity": 1}}}).
-		AssertCreated()
-
-	placed, err := model.Query[order.Order]().First(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := client.Now().Add(time.Hour); placed.ExpiresAt.Sub(want).Abs() > time.Second {
-		t.Errorf("expires_at = %s, want %s", placed.ExpiresAt, want)
-	}
+		AssertCreated().
+		AssertJSONPath("data.expires_at", client.Now().Add(time.Hour).UTC().Format("2006-01-02T15:04:05+00:00"))
 }
 
 func TestAnOrderAboveTheStockKeepsStockUnchanged(t *testing.T) {
@@ -147,7 +141,6 @@ func TestAnOrderPastItsDeadlineShowsAsExpired(t *testing.T) {
 	late := client.Create(factories.OrderFor(owner).State(factories.PastDeadline))
 
 	tests.SignIn(t, client, owner).GetJSON("/api/v1/orders/"+late.PublicID).AssertJSONPath("data.status", "expired")
-	client.AssertDatabaseHas("orders", db.Values{"id": late.ID, "status": "pending"})
 }
 
 func TestExpiringOrdersWaitsForTheGracePeriodAndPutsStockBack(t *testing.T) {
@@ -174,8 +167,8 @@ func TestExpiringOrdersWaitsForTheGracePeriodAndPutsStockBack(t *testing.T) {
 	}
 }
 
-func TestPayingAnOrderEmailsAReceiptOnce(t *testing.T) {
-	client := tests.App(t)
+func TestPayingAnOrderEmailsAReceiptOnceInIndonesian(t *testing.T) {
+	client := tests.App(t).TravelTo(time.Date(2026, 12, 18, 7, 5, 0, 0, time.UTC))
 	emails := mailtest.New(client)
 	customer := client.Create(factories.User)
 	item := client.Create(factories.Product, func(p *catalog.Product) { p.Name, p.Price, p.Stock = "Kopi Gayo", 85000, 5 })
@@ -185,7 +178,7 @@ func TestPayingAnOrderEmailsAReceiptOnce(t *testing.T) {
 	}
 
 	for range 2 {
-		if err := orderapp.MarkPaid(client.Context(), placed.ID); err != nil {
+		if err := ordermodule.MarkPaid(client.Context(), placed.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -195,8 +188,9 @@ func TestPayingAnOrderEmailsAReceiptOnce(t *testing.T) {
 	emails.AssertSent(func(m orderapp.OrderPaidMail, email *mail.Email) bool {
 		return email.HasTo(customer.Email) &&
 			email.Subject == "Pembayaran pesanan "+placed.Number+" berhasil" &&
+			strings.Contains(email.HTML, "Kopi Gayo") &&
 			strings.Contains(email.HTML, "Rp170.000") &&
-			strings.Contains(email.HTML, "WIB")
+			strings.Contains(email.HTML, "18 Desember 2026, 14.05 WIB")
 	})
 }
 

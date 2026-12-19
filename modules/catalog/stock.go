@@ -1,4 +1,4 @@
-package domain
+package catalog
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+
+	"app/modules/catalog/domain"
 )
 
 // ProductSnapshot holds product details frozen at the moment another module used them (for example an order line).
@@ -42,11 +44,11 @@ func insufficientStock(name string, available int) *ProductUnavailable {
 func ReserveStock(ctx context.Context, quantities map[string]int) (map[string]ProductSnapshot, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (map[string]ProductSnapshot, error) {
 		ids := slices.Sorted(maps.Keys(quantities))
-		products, err := Active(model.Query[Product]()).WhereIn("public_id", ids).OrderBy("public_id").LockForUpdate().Get(ctx)
+		products, err := domain.Active(model.Query[domain.Product]()).WhereIn("public_id", ids).OrderBy("public_id").LockForUpdate().Get(ctx)
 		if err != nil {
 			return nil, err
 		}
-		byID := make(map[string]Product, len(products))
+		byID := make(map[string]domain.Product, len(products))
 		for _, product := range products {
 			byID[product.PublicID] = product
 		}
@@ -60,7 +62,7 @@ func ReserveStock(ctx context.Context, quantities map[string]int) (map[string]Pr
 			if product.Stock < quantities[id] {
 				return nil, insufficientStock(product.Name, product.Stock)
 			}
-			if _, err := model.Query[Product]().WhereEq("id", product.ID).Decrement(ctx, "stock", int64(quantities[id])); err != nil {
+			if _, err := model.Query[domain.Product]().WhereEq("id", product.ID).Decrement(ctx, "stock", int64(quantities[id])); err != nil {
 				return nil, err
 			}
 			snapshots[id] = ProductSnapshot{ID: product.ID, PublicID: product.PublicID, Name: product.Name, Price: product.Price}
@@ -75,7 +77,7 @@ func ReserveStock(ctx context.Context, quantities map[string]int) (map[string]Pr
 func ReleaseStock(ctx context.Context, quantities map[string]int) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		for _, id := range slices.Sorted(maps.Keys(quantities)) {
-			if _, err := model.Query[Product]().WhereEq("public_id", id).Increment(ctx, "stock", int64(quantities[id])); err != nil {
+			if _, err := model.Query[domain.Product]().WhereEq("public_id", id).Increment(ctx, "stock", int64(quantities[id])); err != nil {
 				return err
 			}
 		}
