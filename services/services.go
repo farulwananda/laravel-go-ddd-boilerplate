@@ -9,12 +9,14 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"app/listeners"
 	authapp "app/modules/auth/application"
 	orderapp "app/modules/order/application"
 	paymentapp "app/modules/payment/application"
 	"app/modules/payment/doku"
 	paymentdomain "app/modules/payment/domain"
 	"app/shared/api"
+	"app/shared/messaging"
 )
 
 type Services struct {
@@ -22,6 +24,8 @@ type Services struct {
 	Auth    authapp.Settings
 	Order   orderapp.Settings
 	Payment paymentapp.Settings
+	// Messages are the handlers the outbox delivers each module message to.
+	Messages []messaging.Handler
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -63,6 +67,7 @@ func New(env *config.Env, app *laravel.App) Services {
 			}),
 			Expiry: time.Duration(max(1, env.Int("DOKU_PAYMENT_EXPIRY_MINUTES", 60))) * time.Minute,
 		},
+		Messages: listeners.Messages,
 	}
 }
 
@@ -70,6 +75,7 @@ func (s *Services) APISettings() api.Settings            { return s.API }
 func (s *Services) AuthSettings() authapp.Settings       { return s.Auth }
 func (s *Services) OrderSettings() orderapp.Settings     { return s.Order }
 func (s *Services) PaymentSettings() paymentapp.Settings { return s.Payment }
+func (s *Services) MessageHandlers() []messaging.Handler { return s.Messages }
 
 func lower(values []string) []string {
 	for i, value := range values {

@@ -11,13 +11,16 @@ import (
 	"go.laravel.com/model"
 
 	"app/modules/order"
+	"app/modules/payment"
 	"app/modules/payment/domain"
+	"app/shared/messaging"
 )
 
 // Settle marks the payment with reference paid when the paid amount matches, from a gateway notification or a
-// status check, and marks its order paid in the same transaction. It is idempotent: a paid payment is returned as it
-// is. A payment marked expired is still settled, since the gateway took the money. It returns false when
-// no payment has the reference or the amount does not match.
+// status check, and records PaymentSucceeded in the same transaction, which tells Order to mark the order paid. It is
+// idempotent: a paid payment is returned as it is and PaymentSucceeded is not recorded again. A payment marked expired
+// is still settled, since the gateway took the money. It returns false when no payment has the reference or the
+// amount does not match.
 func Settle(ctx context.Context, reference string, paidAmount int64) (domain.Payment, bool, error) {
 	type result struct {
 		payment domain.Payment
@@ -44,7 +47,7 @@ func Settle(ctx context.Context, reference string, paidAmount int64) (domain.Pay
 			return result{}, err
 		}
 
-		return result{found, true}, order.MarkPaid(ctx, found.OrderID)
+		return result{found, true}, messaging.Record(ctx, payment.PaymentSucceeded{OrderID: found.OrderPublicID, PaymentID: found.PublicID})
 	})
 
 	return settled.payment, settled.found, err
@@ -99,14 +102,10 @@ func CheckPending(ctx context.Context) (paid, expired int, err error) {
 	return paid, expired, nil
 }
 
-// Listeners expire an order's pending payments when the order expires.
-var Listeners = []laravel.Listener{
-	laravel.Listen(expirePayments),
-}
-
-func expirePayments(ctx context.Context, e order.OrderExpired) error {
+// ExpirePaymentsOfExpiredOrder expires the pending payments of an order that expired.
+func ExpirePaymentsOfExpiredOrder(ctx context.Context, e order.OrderExpired) error {
 	_, err := model.Query[domain.Payment]().
-		WhereEq("order_id", e.OrderID).
+		WhereEq("order_public_id", e.OrderID).
 		WhereEq("status", domain.Pending).
 		Update(ctx, db.Values{"status": domain.Expired})
 

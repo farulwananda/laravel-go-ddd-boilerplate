@@ -9,28 +9,16 @@ import (
 
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
-	"go.laravel.com/queue"
 
 	"app/modules/auth"
 	"app/modules/order"
 	"app/modules/order/domain"
 )
 
-func queueOrderPaidEmail(e order.OrderPaid) SendOrderPaidEmail {
-	return SendOrderPaidEmail{OrderID: e.OrderID}
-}
-
-// SendOrderPaidEmail is the queued job that sends OrderPaidMail.
-type SendOrderPaidEmail struct {
-	OrderID int64
-}
-
-func (SendOrderPaidEmail) JobOptions() queue.Options {
-	return queue.Options{Tries: 3}
-}
-
-func (j SendOrderPaidEmail) Handle(ctx context.Context) error {
-	paid, err := model.Query[domain.Order]().With("items").Find(ctx, j.OrderID)
+// SendOrderPaidEmail emails the customer the receipt of a paid order. It handles OrderPaid from the queue, so a slow
+// mail server never holds up the payment notification.
+func SendOrderPaidEmail(ctx context.Context, e order.OrderPaid) error {
+	paid, err := model.Query[domain.Order]().With("items").WhereEq("public_id", e.OrderID).First(ctx)
 	if err != nil {
 		return err
 	}

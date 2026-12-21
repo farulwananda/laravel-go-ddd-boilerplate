@@ -2,19 +2,21 @@ package application
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/event"
 	"go.laravel.com/model"
 
-	"app/modules/catalog"
 	"app/modules/order"
 	"app/modules/order/domain"
+	"app/shared/messaging"
 )
 
-// ExpireOrders expires every pending order whose deadline (plus the grace period) has passed, puts its stock back,
-// and dispatches OrderExpired for each. It returns how many orders it expired.
+// ExpireOrders expires every pending order whose deadline (plus the grace period) has passed and records
+// OrderExpired for each, which tells Catalog to put the stock back and Payment to expire the order's payments. It
+// returns how many orders it expired.
 func ExpireOrders(ctx context.Context) (int, error) {
 	cutoff := date.Now(ctx).Add(-SettingsFrom(ctx).ExpiryGrace)
 	due := model.Query[domain.Order]().WhereEq("status", domain.Pending).WhereLe("expires_at", cutoff)
@@ -53,10 +55,11 @@ func expire(ctx context.Context, orderID int64) (bool, error) {
 		for _, item := range found.Items {
 			quantities[item.ProductPublicID] += item.Quantity
 		}
-		if err := catalog.ReleaseStock(ctx, quantities); err != nil {
-			return false, err
+		lines := make([]order.ExpiredLine, 0, len(quantities))
+		for _, id := range slices.Sorted(maps.Keys(quantities)) {
+			lines = append(lines, order.ExpiredLine{ProductID: id, Quantity: quantities[id]})
 		}
 
-		return true, event.Dispatch(ctx, order.OrderExpired{OrderID: found.ID})
+		return true, messaging.Record(ctx, order.OrderExpired{OrderID: found.PublicID, Lines: lines})
 	})
 }

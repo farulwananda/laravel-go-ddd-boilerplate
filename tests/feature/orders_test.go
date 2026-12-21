@@ -99,6 +99,23 @@ func TestAnOrderAboveTheStockKeepsStockUnchanged(t *testing.T) {
 	client.AssertDatabaseCount("orders", 0)
 }
 
+func TestStockComesBackWhenTheOrderCannotBeCreated(t *testing.T) {
+	client := tests.App(t)
+	customer := tests.SignIn(t, client, client.Create(factories.User))
+	coffee := product(client, 50000, 10)
+	if _, err := db.Exec(client.Context(), "drop table order_items"); err != nil {
+		t.Fatal(err)
+	}
+
+	customer.PostJSON("/api/v1/orders", map[string]any{"items": []map[string]any{{"product_id": coffee.PublicID, "quantity": 3}}}).
+		AssertServerError()
+
+	if got := stockOf(t, client, coffee); got != 10 {
+		t.Errorf("coffee stock = %d, want 10", got)
+	}
+	client.AssertDatabaseCount("orders", 0)
+}
+
 func TestHiddenProductsCannotBeOrdered(t *testing.T) {
 	client := tests.App(t)
 	customer := tests.SignIn(t, client, client.Create(factories.User))
@@ -178,7 +195,7 @@ func TestPayingAnOrderEmailsAReceiptOnceInIndonesian(t *testing.T) {
 	}
 
 	for range 2 {
-		if err := ordermodule.MarkPaid(client.Context(), placed.ID); err != nil {
+		if err := ordermodule.MarkPaid(client.Context(), placed.PublicID); err != nil {
 			t.Fatal(err)
 		}
 	}

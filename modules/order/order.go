@@ -1,4 +1,4 @@
-// Package order is the public surface of the Order module: its permission, its events, and what the Payment module
+// Package order is the public surface of the Order module: its permission, its messages, and what the Payment module
 // may read and do with an order. The rest of its implementation lives in the module's subpackages.
 package order
 
@@ -11,23 +11,35 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/event"
 	"go.laravel.com/model"
 
 	"app/modules/order/domain"
+	"app/shared/messaging"
 )
 
 const PermissionView = "orders.view"
 
-// OrderPaid is dispatched once an order has been paid.
+// OrderPaid is the message order.paid.v1: an order has been paid.
 type OrderPaid struct {
-	OrderID int64
+	OrderID string `json:"order_id"`
 }
 
-// OrderExpired is dispatched when an unpaid order ran out of time and its stock went back to the catalog.
+func (OrderPaid) MessageName() string { return "order.paid.v1" }
+
+// OrderExpired is the message order.expired.v1: an unpaid order passed its deadline. It carries the order's lines, so
+// Catalog can put the stock back without reading Order's tables.
 type OrderExpired struct {
-	OrderID int64
+	OrderID string        `json:"order_id"`
+	Lines   []ExpiredLine `json:"lines"`
 }
+
+// ExpiredLine is a product (by public id) and the quantity an expired order held.
+type ExpiredLine struct {
+	ProductID string `json:"product_id"`
+	Quantity  int    `json:"quantity"`
+}
+
+func (OrderExpired) MessageName() string { return "order.expired.v1" }
 
 // PayableOrder is what the Payment module needs to charge an order.
 type PayableOrder struct {
@@ -67,12 +79,12 @@ func PayableOrderFor(ctx context.Context, publicID string, customerID int64) (Pa
 	}, nil
 }
 
-// MarkPaid marks the order paid and dispatches OrderPaid. It is idempotent: a paid order is left as it is. An
-// expired order is still marked paid, since the customer has paid, but its stock was already released, so it is
-// logged for staff to check.
-func MarkPaid(ctx context.Context, orderID int64) error {
+// MarkPaid marks the order with publicID paid and records OrderPaid in the same transaction. It is idempotent: a paid
+// order is left as it is. An expired order is still marked paid, since the customer has paid, but its stock was
+// already released, so it is logged for staff to check.
+func MarkPaid(ctx context.Context, publicID string) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		found, err := model.Query[domain.Order]().LockForUpdate().Find(ctx, orderID)
+		found, err := model.Query[domain.Order]().WhereEq("public_id", publicID).LockForUpdate().First(ctx)
 		if err != nil {
 			return err
 		}
@@ -88,6 +100,6 @@ func MarkPaid(ctx context.Context, orderID int64) error {
 			return err
 		}
 
-		return event.Dispatch(ctx, OrderPaid{OrderID: found.ID})
+		return messaging.Record(ctx, OrderPaid{OrderID: found.PublicID})
 	})
 }

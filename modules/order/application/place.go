@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -18,8 +19,9 @@ type Line struct {
 	Quantity  int
 }
 
-// PlaceOrder reserves stock and creates a pending order with price snapshots. Lines for the same product are merged.
-// It fails with *catalog.ProductUnavailable when a product cannot be ordered.
+// PlaceOrder reserves stock, then creates a pending order with price snapshots. Lines for the same product are merged.
+// Catalog reserves in its own transaction (no transaction spans two modules), so an order that cannot be created
+// gives the stock back. It fails with *catalog.ProductUnavailable when a product cannot be ordered.
 func PlaceOrder(ctx context.Context, customerID int64, lines []Line) (domain.Order, error) {
 	quantities := map[string]int{}
 	var productIDs []string
@@ -35,12 +37,27 @@ func PlaceOrder(ctx context.Context, customerID int64, lines []Line) (domain.Ord
 		return domain.Order{}, err
 	}
 
-	return db.TransactionValue(ctx, func(ctx context.Context) (domain.Order, error) {
-		products, err := catalog.ReserveStock(ctx, quantities)
-		if err != nil {
-			return domain.Order{}, err
+	products, err := catalog.ReserveStock(ctx, quantities)
+	if err != nil {
+		return domain.Order{}, err
+	}
+
+	placed, err := create(ctx, customer, productIDs, quantities, products)
+	if err != nil {
+		if releaseErr := catalog.ReleaseStock(ctx, quantities); releaseErr != nil {
+			return domain.Order{}, errors.Join(err, releaseErr)
 		}
 
+		return domain.Order{}, err
+	}
+
+	return placed, nil
+}
+
+func create(
+	ctx context.Context, customer auth.Customer, productIDs []string, quantities map[string]int, products map[string]catalog.ProductSnapshot,
+) (domain.Order, error) {
+	return db.TransactionValue(ctx, func(ctx context.Context) (domain.Order, error) {
 		items := make([]domain.OrderItem, 0, len(productIDs))
 		var total int64
 		for _, id := range productIDs {

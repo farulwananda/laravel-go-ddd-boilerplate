@@ -18,6 +18,7 @@ import (
 	"app/routes"
 	"app/services"
 	"app/shared/api"
+	"app/shared/messaging"
 	"app/shared/smtp2go"
 )
 
@@ -54,6 +55,7 @@ func Options() laravel.Options {
 		Commands:  commands.All,
 		Schedule:  commands.Schedule,
 		Listeners: listeners.All,
+		Jobs:      messaging.Jobs,
 
 		Services: laravel.BuildServices(services.New),
 	}
