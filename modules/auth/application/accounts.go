@@ -49,23 +49,45 @@ func Login(ctx context.Context, email, password, deviceName string) (TokenPair, 
 	return IssueTokenPair(ctx, user, deviceName, "")
 }
 
-// LoginWithGoogle signs in the owner of a Google access token, creating or linking the account by email.
-func LoginWithGoogle(ctx context.Context, googleAccessToken, deviceName string) (TokenPair, error) {
-	profile, err := google.ProfileFromAccessToken(ctx, googleAccessToken)
+// LoginWithGoogle signs in the owner of a Google ID token, creating or linking the account by email.
+//
+// Whoever registered an account may not own its email until that is verified, so linking such an account takes away its
+// password and every token issued so far.
+func LoginWithGoogle(ctx context.Context, googleIDToken, deviceName string) (TokenPair, error) {
+	profile, err := google.ProfileFromIDToken(ctx, googleIDToken, SettingsFrom(ctx).GoogleClientID)
 	if err != nil {
 		return TokenPair{}, err
 	}
+
+	return db.TransactionValue(ctx, func(ctx context.Context) (TokenPair, error) {
+		user, err := linkGoogleAccount(ctx, profile)
+		if err != nil {
+			return TokenPair{}, err
+		}
+
+		return IssueTokenPair(ctx, user, deviceName, "")
+	})
+}
+
+func linkGoogleAccount(ctx context.Context, profile google.Profile) (domain.User, error) {
 	email := strings.ToLower(profile.Email)
 
-	user, err := model.Query[domain.User]().WhereEq("google_id", profile.ID).First(ctx)
+	user, err := model.Query[domain.User]().WhereEq("google_id", profile.ID).LockForUpdate().First(ctx)
 	if db.IsNotFound(err) {
-		user, err = model.Query[domain.User]().WhereEq("email", email).First(ctx)
+		user, err = model.Query[domain.User]().WhereEq("email", email).LockForUpdate().First(ctx)
 	}
 	if db.IsNotFound(err) {
 		user, err = domain.User{Name: profile.Name, Email: email}, nil
 	}
 	if err != nil {
-		return TokenPair{}, err
+		return domain.User{}, err
+	}
+
+	if user.ID != 0 && user.EmailVerifiedAt == nil {
+		user.Password = nil
+		if err := domain.RevokeAllTokens(ctx, user.ID); err != nil {
+			return domain.User{}, err
+		}
 	}
 
 	user.GoogleID = &profile.ID
@@ -78,8 +100,8 @@ func LoginWithGoogle(ctx context.Context, googleAccessToken, deviceName string) 
 		save = model.Create[domain.User]
 	}
 	if err := save(ctx, &user); err != nil {
-		return TokenPair{}, err
+		return domain.User{}, err
 	}
 
-	return IssueTokenPair(ctx, user, deviceName, "")
+	return user, nil
 }

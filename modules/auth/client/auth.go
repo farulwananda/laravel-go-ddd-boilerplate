@@ -2,7 +2,10 @@ package client
 
 import (
 	"errors"
+	"strings"
 
+	"go.laravel.com/rate"
+	"go.laravel.com/str"
 	"go.laravel.com/web"
 
 	"app/modules/auth/application"
@@ -31,6 +34,11 @@ func login(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// Guessing one account's password from many addresses. The key drops accents, as MySQL does when it compares emails.
+	if _, err := rate.Attempt(r, "login:"+strings.ToLower(str.ASCII(form.Email)), rate.PerMinute(5)); err != nil {
+		return web.Fail(err)
+	}
+
 	pair, err := application.Login(r, form.Email, form.Password, form.DeviceName)
 	if errors.Is(err, application.ErrInvalidCredentials) {
 		return web.Invalid("email", "Email atau kata sandi salah.")
@@ -48,12 +56,12 @@ func loginWithGoogle(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	pair, err := application.LoginWithGoogle(r, form.AccessToken, form.DeviceName)
+	pair, err := application.LoginWithGoogle(r, form.IDToken, form.DeviceName)
 	switch {
 	case errors.Is(err, google.ErrInvalidToken):
-		return web.Invalid("access_token", "Login Google gagal atau sudah kedaluwarsa. Coba masuk dengan Google lagi.")
+		return web.Invalid("id_token", "Login Google gagal atau sudah kedaluwarsa. Coba masuk dengan Google lagi.")
 	case errors.Is(err, google.ErrEmailMissing):
-		return web.Invalid("access_token", "Akun Google ini tidak punya alamat email. Gunakan akun Google lain.")
+		return web.Invalid("id_token", "Akun Google ini tidak punya alamat email yang terverifikasi. Gunakan akun Google lain.")
 	case err != nil:
 		return web.Fail(err)
 	}

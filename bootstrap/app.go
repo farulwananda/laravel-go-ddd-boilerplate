@@ -23,13 +23,20 @@ import (
 )
 
 func Options() laravel.Options {
+	var trustedProxies []string
+
 	return laravel.Options{
+		Configure: func(_ *config.Config, env *config.Env) {
+			trustedProxies = env.List("TRUSTED_PROXIES")
+		},
 		Routes: laravel.Routes{
 			API:       routes.API,
 			APIPrefix: "/api",
 			Health:    "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Proxies = trustedProxies
+
 			m.Remove(middleware.SecurityHeaders{})
 			m.Remove(middleware.TrustHosts{})
 			m.Remove(middleware.HandleCORS{})

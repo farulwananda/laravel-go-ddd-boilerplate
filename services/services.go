@@ -43,6 +43,7 @@ func New(env *config.Env, app *laravel.App) Services {
 			AccessTokenTTL:  time.Duration(env.Int("AUTH_ACCESS_TOKEN_MINUTES", 15)) * time.Minute,
 			RefreshTokenTTL: time.Duration(env.Int("AUTH_REFRESH_TOKEN_MINUTES", 43200)) * time.Minute,
 			FrontendURL:     strings.TrimRight(env.String("FRONTEND_URL", "http://localhost:3000"), "/"),
+			GoogleClientID:  env.String("GOOGLE_CLIENT_ID"),
 		},
 		Order: orderapp.Settings{
 			PaymentWindow: time.Duration(max(5, env.Int("ORDER_PAYMENT_WINDOW_MINUTES", 60))) * time.Minute,

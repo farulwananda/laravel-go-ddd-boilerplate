@@ -42,13 +42,13 @@ func (f *loginForm) Rules() validation.Rules {
 }
 
 type googleLoginForm struct {
-	AccessToken string `json:"access_token"`
-	DeviceName  string `json:"device_name"`
+	IDToken    string `json:"id_token"`
+	DeviceName string `json:"device_name"`
 }
 
 func (f *googleLoginForm) Rules() validation.Rules {
 	return validation.For(f,
-		rules.Field(&f.AccessToken, "token Google", rules.Required),
+		rules.Field(&f.IDToken, "token Google", rules.Required),
 		rules.Field(&f.DeviceName, "nama perangkat", rules.Required, rules.MaxLength(255)),
 	)
 }

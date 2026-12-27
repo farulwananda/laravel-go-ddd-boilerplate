@@ -15,6 +15,9 @@ type Settings struct {
 	RefreshTokenTTL time.Duration
 	// FrontendURL is where password reset links point (FRONTEND_URL).
 	FrontendURL string
+	// GoogleClientID is the OAuth client id Google ID tokens must be issued to (GOOGLE_CLIENT_ID). Empty refuses
+	// every Google login.
+	GoogleClientID string
 }
 
 // SettingsFrom returns the settings of the application ctx carries.

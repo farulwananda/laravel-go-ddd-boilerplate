@@ -1,6 +1,7 @@
 # Production stack (Dokploy-style). Every service runs the same image; docker/entrypoint.sh starts the process named
 # in `command`. MySQL and Redis are external (e.g. Dokploy databases on dokploy-network). The domain points at the
-# `web` service, port 8000. Set APP_TRUSTED_HOSTS, CORS_ALLOWED_ORIGINS and API_KEY in .env.
+# `web` service, port 8000. Set APP_TRUSTED_HOSTS, CORS_ALLOWED_ORIGINS and API_KEY in .env, and TRUSTED_PROXIES to the subnet
+# of dokploy-network, or the rate limits count every client as the proxy.
 
 x-api: &api
   build: .

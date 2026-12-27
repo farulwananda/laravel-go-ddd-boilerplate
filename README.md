@@ -105,6 +105,12 @@ Semua respons memakai envelope `{code, success, message, data?, meta?, server_ti
 
 Daftar lengkap: `go run . route:list`. `POST` pesanan dan pembayaran menerima header `Idempotency-Key`.
 
+### Login Google
+
+`POST /api/v1/auth/google` menerima `{"id_token": "...", "device_name": "..."}`. `id_token` adalah ID token dari Google Sign-In (di web: `credential` dari `google.accounts.id`), bukan access token. API memeriksa tanda tangan Google, audience (`GOOGLE_CLIENT_ID`), penerbit, masa berlaku, dan `email_verified`; bila `GOOGLE_CLIENT_ID` kosong, semua login Google ditolak.
+
+Bila email itu sudah terdaftar tetapi belum pernah diverifikasi, akun ditautkan ke Google, kata sandinya dihapus, dan semua tokennya dicabut, karena pendaftarnya belum tentu pemilik email. Akun yang emailnya sudah terverifikasi tetap memakai kata sandinya.
+
 ## Perintah
 
 | Perintah | Kapan |
@@ -126,6 +132,8 @@ docker compose up -d --build
 ```
 
 `docker-compose.yml` memakai network eksternal `dokploy-network`; buat dulu (`docker network create dokploy-network`) atau hapus bagian itu bila tidak memakai Dokploy.
+
+Isi `TRUSTED_PROXIES` dengan alamat atau network reverse proxy di depan API (untuk `dokploy-network`: subnet dari `docker network inspect dokploy-network`), atau `*` bila API hanya bisa dicapai lewat proxy itu. Bawaannya kosong: header `X-Forwarded-*` diabaikan, sehingga batas percobaan per IP menghitung semua klien di belakang proxy sebagai satu. Login juga dibatasi 5 percobaan per menit per email.
 
 ## Tes
 

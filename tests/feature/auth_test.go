@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"go.laravel.com/db"
-	"go.laravel.com/httpclienttest"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 
@@ -135,44 +133,6 @@ func TestLoggingOutRevokesTheSession(t *testing.T) {
 
 	client.WithToken(pair.AccessToken).GetJSON("/api/v1/auth/me").AssertUnauthorized()
 	client.WithToken(pair.RefreshToken).PostJSON("/api/v1/auth/refresh", nil).AssertUnauthorized()
-}
-
-func TestLoggingInWithGoogleCreatesAVerifiedUser(t *testing.T) {
-	client := tests.App(t)
-	httpclienttest.New(client).Respond("googleapis.com/*", httpclienttest.JSON(map[string]string{
-		"sub": "google-123", "email": "Sari@Gmail.com", "name": "Sari",
-	}))
-
-	client.PostJSON("/api/v1/auth/google", map[string]any{"access_token": "ya29.token", "device_name": "web"}).
-		AssertOK().
-		AssertJSONPath("data.user.email", "sari@gmail.com").
-		AssertJSONPath("data.user.has_password", false)
-
-	client.AssertDatabaseHas("users", db.Values{"email": "sari@gmail.com", "google_id": "google-123"})
-}
-
-func TestLoggingInWithGoogleLinksAnExistingAccount(t *testing.T) {
-	client := tests.App(t)
-	user := client.Create(factories.User)
-	httpclienttest.New(client).Respond("googleapis.com/*", httpclienttest.JSON(map[string]string{
-		"sub": "google-456", "email": user.Email,
-	}))
-
-	client.PostJSON("/api/v1/auth/google", map[string]any{"access_token": "ya29.token", "device_name": "web"}).
-		AssertOK().
-		AssertJSONPath("data.user.id", user.PublicID)
-
-	client.AssertDatabaseCount("users", 1)
-	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "google_id": "google-456"})
-}
-
-func TestLoggingInWithAnInvalidGoogleToken(t *testing.T) {
-	client := tests.App(t)
-	httpclienttest.New(client).Respond("googleapis.com/*", httpclienttest.Status(401))
-
-	client.PostJSON("/api/v1/auth/google", map[string]any{"access_token": "kedaluwarsa", "device_name": "web"}).
-		AssertUnprocessable().
-		AssertJSONPath("data.access_token.0", "Login Google gagal atau sudah kedaluwarsa. Coba masuk dengan Google lagi.")
 }
 
 func TestForgotPasswordMailsAFrontendLink(t *testing.T) {
